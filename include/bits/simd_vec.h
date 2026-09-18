@@ -228,6 +228,77 @@ namespace simd
     inline constexpr _Tp __max_shift
       = (sizeof(_Tp) < sizeof(int) ? sizeof(int) : sizeof(_Tp)) * __CHAR_BIT__;
 
+  template <typename _Signature, _Signature& _Func>
+    struct _Elementwise;
+
+  template <typename _Rp, typename _Arg0, typename... _Args, _Rp (&_Func)(_Arg0, _Args...)>
+    struct _Elementwise<_Rp(_Arg0, _Args...), _Func>
+    {
+      template <__vec_builtin _V0, __vectorizable... _Rest>
+	[[__gnu__::__always_inline__]]
+	static constexpr __vec_builtin_type<_Rp, __width_of<_V0>>
+	_S_vec_apply(_V0 __v0, _Rest... __rest)
+	{
+	  constexpr auto [...__is] = _IotaArray<__width_of<_V0>>;
+	  return __vec_builtin_type<_Rp, __width_of<_V0>>{_Func(__v0[__is], __rest...)...};
+	}
+
+      template <__vec_builtin _V0, __vec_builtin _V1>
+	[[__gnu__::__always_inline__]]
+	static constexpr __vec_builtin_type<_Rp, __width_of<_V0>>
+	_S_vec_apply(_V0 __v0, _V1 __v1)
+	{
+	  constexpr auto [...__is] = _IotaArray<__width_of<_V0>>;
+	  return __vec_builtin_type<_Rp, __width_of<_V0>>{_Func(__v0[__is], __v1[__is])...};
+	}
+
+      template <typename _A0, __simd_vec_type... _Vs>
+	[[__gnu__::__always_inline__]]
+	static constexpr rebind_t<_Rp, basic_vec<_Arg0, _A0>>
+	_S_apply(const basic_vec<_Arg0, _A0>& __v0, const _Vs&... __rest)
+	 {
+	   using _RV = rebind_t<_Rp, basic_vec<_Arg0, _A0>>;
+	   using _Ap = typename _RV::abi_type;
+	   if constexpr (_Ap::_S_size == 1)
+	     return _RV::_S_init(_Func(__v0[0], __rest[0]...));
+	   else if constexpr (_Ap::_S_nreg == 1)
+	     return _RV::_S_init(_S_vec_apply(__v0._M_concat_data(), __rest._M_concat_data()...));
+	   else
+	     return _RV::_S_init(_S_apply(__v0._M_get_low(), __rest._M_get_low()...),
+				 _S_apply(__v0._M_get_high(), __rest._M_get_high()...));
+	 }
+
+      template <typename _A0>
+	[[__gnu__::__always_inline__]]
+	static constexpr rebind_t<_Rp, basic_vec<_Arg0, _A0>>
+	_S_apply(const basic_vec<_Arg0, _A0>& __v0, _Args... __rest)
+	 {
+	   using _RV = rebind_t<_Rp, basic_vec<_Arg0, _A0>>;
+	   using _Ap = typename _RV::abi_type;
+	   if constexpr (_Ap::_S_size == _Ap::_S_nreg)
+	     {
+	       constexpr auto [...__is] = _IotaArray<_Ap::_S_size>;
+	       if consteval
+		 {
+		   const _Rp __arr[sizeof(_RV) / sizeof(_Rp)] = {_Func(__v0[__is], __rest...)...};
+		   return __builtin_bit_cast(_RV, __arr);
+		 }
+	       else
+		 {
+		   const _Rp __arr[_Ap::_S_size] = {_Func(__v0[__is], __rest...)...};
+		   _RV __r = {};
+		   __builtin_memcpy(&__r, __arr, sizeof(__arr));
+		   return __r;
+		 }
+	     }
+	   else if constexpr (_Ap::_S_nreg == 1)
+	     return _RV::_S_init(_S_vec_apply(__v0._M_concat_data(), __rest...));
+	   else
+	     return _RV::_S_init(_S_apply(__v0._M_get_low(), __rest...),
+				 _S_apply(__v0._M_get_high(), __rest...));
+	 }
+    };
+
   template <__vectorizable _Tp, __abi_tag _Ap>
     requires (_Ap::_S_nreg == 1)
       && (!__complex_like<_Tp>)

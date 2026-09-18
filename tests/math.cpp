@@ -6,25 +6,13 @@
 
 #include "unittest.h"
 
-#define MAKE_ADRESSABLE(fun)                                                                       \
-  static constexpr struct fun##Wrap                                                                \
-  {                                                                                                \
-    static constexpr auto                                                                          \
-    operator()(const auto& x) -> decltype(std::fun(x))                                             \
-    { return std::fun(x); }                                                                        \
-                                                                                                   \
-    static constexpr auto                                                                          \
-    operator()(const auto& x, const auto& y) -> decltype(std::fun(x, y))                           \
-    { return std::fun(x, y); }                                                                     \
-  } fun##Obj
-
-MAKE_ADRESSABLE(fabs);
-MAKE_ADRESSABLE(trunc);
-MAKE_ADRESSABLE(ceil);
-MAKE_ADRESSABLE(floor);
-MAKE_ADRESSABLE(nearbyint);
-MAKE_ADRESSABLE(rint);
-MAKE_ADRESSABLE(nextafter);
+MAKE_FUNC_WRAPPER(fabs);
+MAKE_FUNC_WRAPPER(trunc);
+MAKE_FUNC_WRAPPER(ceil);
+MAKE_FUNC_WRAPPER(floor);
+MAKE_FUNC_WRAPPER(nearbyint);
+MAKE_FUNC_WRAPPER(rint);
+MAKE_FUNC_WRAPPER(nextafter);
 
 #if VIR_PATCH_MATH
 template <typename V>

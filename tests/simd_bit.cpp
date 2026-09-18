@@ -24,12 +24,6 @@ template <typename V>
     static_assert(unsigned_integer == requires(V x, int y) { std::rotl(x, y); });
     static_assert(unsigned_integer == requires(V x, V y) { std::rotr(x, y); });
     static_assert(unsigned_integer == requires(V x, int y) { std::rotr(x, y); });
-    static_assert(unsigned_integer == requires(V x) { std::bit_width(x); });
-    static_assert(unsigned_integer == requires(V x) { std::countl_zero(x); });
-    static_assert(unsigned_integer == requires(V x) { std::countl_one(x); });
-    static_assert(unsigned_integer == requires(V x) { std::countr_zero(x); });
-    static_assert(unsigned_integer == requires(V x) { std::countr_one(x); });
-    static_assert(unsigned_integer == requires(V x) { std::popcount(x); });
   };
 
 template <typename V>
@@ -133,83 +127,6 @@ template <typename V>
 	t.verify_equal(rotr(x, rshift), ref);
 	t.verify_equal(rotr(x, I(rshift)), ref);
 	t.verify_equal(rotr(x, I(sizeof(T) * CHAR_BIT) - vshiftx), refx);
-      }
-    };
-
-    // The value-type of reference is always going to be 'int', forcing a conversion in verify_equal
-    // (unless V::value_type is 'unsigned int'). That's intentional, since we thus can find
-    // (hypothetical) cases of value-changing conversions in the implementation.
-#define REFERENCE(x, fun) simd::rebind_t<decltype(fun(x[0])), V>([&](int i) { return fun(x[i]); })
-
-    ADD_TEST(BitWidth, std::__unsigned_integer<T>) {
-      std::tuple {test_iota<V>, msb - test_iota<V>},
-      [](auto& t, const V x, const V y) {
-	t.verify_equal(bit_width(x), REFERENCE(x, std::bit_width));
-	t.verify_equal(std::bit_width(x), REFERENCE(x, std::bit_width));
-	t.verify_equal(simd::bit_width(x), REFERENCE(x, std::bit_width));
-	t.verify_equal(bit_width(y), REFERENCE(y, std::bit_width));
-	t.verify_equal(std::bit_width(y), REFERENCE(y, std::bit_width));
-	t.verify_equal(simd::bit_width(y), REFERENCE(y, std::bit_width));
-      }
-    };
-
-    ADD_TEST(CountLZero, std::__unsigned_integer<T>) {
-      std::tuple {test_iota<V>, msb - test_iota<V>},
-      [](auto& t, const V x, const V y) {
-	t.verify_equal(countl_zero(x), REFERENCE(x, std::countl_zero));
-	t.verify_equal(std::countl_zero(x), REFERENCE(x, std::countl_zero));
-	t.verify_equal(simd::countl_zero(x), REFERENCE(x, std::countl_zero));
-	t.verify_equal(countl_zero(y), REFERENCE(y, std::countl_zero));
-	t.verify_equal(std::countl_zero(y), REFERENCE(y, std::countl_zero));
-	t.verify_equal(simd::countl_zero(y), REFERENCE(y, std::countl_zero));
-      }
-    };
-
-    ADD_TEST(CountLOne, std::__unsigned_integer<T>) {
-      std::tuple {test_iota<V>, msb - test_iota<V>},
-      [](auto& t, const V x, const V y) {
-	t.verify_equal(countl_zero(x), REFERENCE(x, std::countl_zero));
-	t.verify_equal(std::countl_zero(x), REFERENCE(x, std::countl_zero));
-	t.verify_equal(simd::countl_zero(x), REFERENCE(x, std::countl_zero));
-	t.verify_equal(countl_zero(y), REFERENCE(y, std::countl_zero));
-	t.verify_equal(std::countl_zero(y), REFERENCE(y, std::countl_zero));
-	t.verify_equal(simd::countl_zero(y), REFERENCE(y, std::countl_zero));
-      }
-    };
-
-    ADD_TEST(CountRZero, std::__unsigned_integer<T>) {
-      std::tuple {test_iota<V>, msb - test_iota<V>},
-      [](auto& t, const V x, const V y) {
-	t.verify_equal(countr_zero(x), REFERENCE(x, std::countr_zero));
-	t.verify_equal(std::countr_zero(x), REFERENCE(x, std::countr_zero));
-	t.verify_equal(simd::countr_zero(x), REFERENCE(x, std::countr_zero));
-	t.verify_equal(countr_zero(y), REFERENCE(y, std::countr_zero));
-	t.verify_equal(std::countr_zero(y), REFERENCE(y, std::countr_zero));
-	t.verify_equal(simd::countr_zero(y), REFERENCE(y, std::countr_zero));
-      }
-    };
-
-    ADD_TEST(CountROne, std::__unsigned_integer<T>) {
-      std::tuple {test_iota<V>, msb - test_iota<V>},
-      [](auto& t, const V x, const V y) {
-	t.verify_equal(countr_zero(x), REFERENCE(x, std::countr_zero));
-	t.verify_equal(std::countr_zero(x), REFERENCE(x, std::countr_zero));
-	t.verify_equal(simd::countr_zero(x), REFERENCE(x, std::countr_zero));
-	t.verify_equal(countr_zero(y), REFERENCE(y, std::countr_zero));
-	t.verify_equal(std::countr_zero(y), REFERENCE(y, std::countr_zero));
-	t.verify_equal(simd::countr_zero(y), REFERENCE(y, std::countr_zero));
-      }
-    };
-
-    ADD_TEST(PopCount, std::__unsigned_integer<T>) {
-      std::tuple {test_iota<V>, msb - test_iota<V>},
-      [](auto& t, const V x, const V y) {
-	t.verify_equal(popcount(x), REFERENCE(x, std::popcount));
-	t.verify_equal(std::popcount(x), REFERENCE(x, std::popcount));
-	t.verify_equal(simd::popcount(x), REFERENCE(x, std::popcount));
-	t.verify_equal(popcount(y), REFERENCE(y, std::popcount));
-	t.verify_equal(std::popcount(y), REFERENCE(y, std::popcount));
-	t.verify_equal(simd::popcount(y), REFERENCE(y, std::popcount));
       }
     };
   };

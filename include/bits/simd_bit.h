@@ -24,6 +24,7 @@ namespace std _GLIBCXX_VISIBILITY(default)
 _GLIBCXX_BEGIN_NAMESPACE_VERSION
 namespace simd
 {
+#if USE_ELEMENTWISE
   template<__simd_vec_type _Vp>
     requires integral<typename _Vp::value_type>
     [[__gnu__::__always_inline__]]
@@ -33,7 +34,10 @@ namespace simd
       if constexpr (sizeof(typename _Vp::value_type) == 1)
 	return __v;
       else
-	return _Vp([&](int __i) { return std::byteswap(__v[__i]); });
+	{
+	  using _Tp = typename _Vp::value_type;
+	  return _Elementwise<_Tp(_Tp), std::byteswap>::_S_apply(__v);
+	}
     }
 
   template<__simd_vec_type _Vp>
@@ -45,7 +49,7 @@ namespace simd
       using _Tp = typename _Vp::value_type;
       constexpr _Tp __max = _Tp(1) << (sizeof(_Tp) * __CHAR_BIT__ - 1);
       __glibcxx_simd_precondition(all_of(__v <= __max), "bit_ceil result is not representable");
-      return _Vp([&](int __i) { return std::bit_ceil(__v[__i]); });
+      return _Elementwise<_Tp(_Tp), std::bit_ceil>::_S_apply(__v);
     }
 
   template<__simd_vec_type _Vp>
@@ -53,7 +57,10 @@ namespace simd
     [[__gnu__::__always_inline__]]
     constexpr _Vp
     bit_floor(const _Vp& __v) noexcept
-    { return _Vp([&](int __i) { return std::bit_floor(__v[__i]); }); }
+    {
+      using _Tp = typename _Vp::value_type;
+      return _Elementwise<_Tp(_Tp), std::bit_floor>::_S_apply(__v);
+    }
 
   template<__simd_vec_type _Vp>
     requires __unsigned_integer<typename _Vp::value_type>
@@ -70,14 +77,20 @@ namespace simd
     [[__gnu__::__always_inline__]]
     constexpr _V0
     rotl(const _V0& __v, const _V1& __s) noexcept
-    { return _V0([&](int __i) { return std::rotl(__v[__i], __s[__i]); }); }
+    {
+      using _Tp = typename _V0::value_type;
+      return _Elementwise<_Tp(_Tp, int), std::rotl>::_S_apply(__v, __s);
+    }
 
   template<__simd_vec_type _Vp>
     requires __unsigned_integer<typename _Vp::value_type>
     [[__gnu__::__always_inline__]]
     constexpr _Vp
     rotl(const _Vp& __v, int __s) noexcept
-    { return _Vp([&](int __i) { return std::rotl(__v[__i], __s); }); }
+    {
+      using _Tp = typename _Vp::value_type;
+      return _Elementwise<_Tp(_Tp, int), std::rotl>::_S_apply(__v, __s);
+    }
 
   template<__simd_vec_type _V0, __simd_vec_type _V1>
     requires __unsigned_integer<typename _V0::value_type>
@@ -87,14 +100,123 @@ namespace simd
     [[__gnu__::__always_inline__]]
     constexpr _V0
     rotr(const _V0& __v, const _V1& __s) noexcept
-    { return _V0([&](int __i) { return std::rotr(__v[__i], __s[__i]); }); }
+    {
+      using _Tp = typename _V0::value_type;
+      return _Elementwise<_Tp(_Tp, int), std::rotr>::_S_apply(__v, __s);
+    }
 
   template<__simd_vec_type _Vp>
     requires __unsigned_integer<typename _Vp::value_type>
     [[__gnu__::__always_inline__]]
     constexpr _Vp
     rotr(const _Vp& __v, int __s) noexcept
-    { return _Vp([&](int __i) { return std::rotr(__v[__i], __s); }); }
+    {
+      using _Tp = typename _Vp::value_type;
+      return _Elementwise<_Tp(_Tp, int), std::rotr>::_S_apply(__v, __s);
+    }
+#else
+  template<__simd_vec_type _Vp>
+    requires integral<typename _Vp::value_type>
+    [[__gnu__::__always_inline__]]
+    constexpr _Vp
+    byteswap(const _Vp& __v) noexcept
+    {
+      if constexpr (sizeof(typename _Vp::value_type) == 1)
+	return __v;
+      else
+	{
+	  constexpr auto [...__is] = _IotaArray<_Vp::size()>;
+	  return array{std::byteswap(__v[__is])...};
+	}
+    }
+
+  template<__simd_vec_type _Vp>
+    requires __unsigned_integer<typename _Vp::value_type>
+    [[__gnu__::__always_inline__]]
+    constexpr _Vp
+    bit_ceil(const _Vp& __v)
+    {
+      using _Tp = typename _Vp::value_type;
+      constexpr _Tp __max = _Tp(1) << (sizeof(_Tp) * __CHAR_BIT__ - 1);
+      __glibcxx_simd_precondition(all_of(__v <= __max), "bit_ceil result is not representable");
+      constexpr auto [...__is] = _IotaArray<_Vp::size()>;
+      return array{std::bit_ceil(__v[__is])...};
+    }
+
+  template<__simd_vec_type _Vp>
+    requires __unsigned_integer<typename _Vp::value_type>
+    [[__gnu__::__always_inline__]]
+    constexpr _Vp
+    bit_floor(const _Vp& __v) noexcept
+    {
+      constexpr auto [...__is] = _IotaArray<_Vp::size()>;
+      return array{std::bit_floor(__v[__is])...};
+    }
+
+  template<__simd_vec_type _Vp>
+    requires __unsigned_integer<typename _Vp::value_type>
+    [[__gnu__::__always_inline__]]
+    constexpr typename _Vp::mask_type
+    has_single_bit(const _Vp& __v) noexcept
+    { return typename _Vp::mask_type([&](int __i) { return std::has_single_bit(__v[__i]); }); }
+
+  template<__simd_vec_type _V0, __simd_vec_type _V1>
+    requires __unsigned_integer<typename _V0::value_type>
+      && integral<typename _V1::value_type>
+      && (_V0::size() == _V1::size())
+      && (sizeof(typename _V0::value_type) == sizeof(typename _V1::value_type))
+    [[__gnu__::__always_inline__]]
+    constexpr _V0
+    rotl(const _V0& __v, const _V1& __s) noexcept
+    {
+      constexpr auto [...__is] = _IotaArray<_V0::size()>;
+      return array{std::rotl(__v[__is], __s[__is])...};
+    }
+
+  template<__simd_vec_type _Vp>
+    requires __unsigned_integer<typename _Vp::value_type>
+    [[__gnu__::__always_inline__]]
+    constexpr _Vp
+    rotl(const _Vp& __v, int __s) noexcept
+    {
+      constexpr auto [...__is] = _IotaArray<_Vp::size()>;
+      return array{std::rotl(__v[__is], __s)...};
+    }
+
+  template<__simd_vec_type _V0, __simd_vec_type _V1>
+    requires __unsigned_integer<typename _V0::value_type>
+      && integral<typename _V1::value_type>
+      && (_V0::size() == _V1::size())
+      && (sizeof(typename _V0::value_type) == sizeof(typename _V1::value_type))
+    [[__gnu__::__always_inline__]]
+    constexpr _V0
+    rotr(const _V0& __v, const _V1& __s) noexcept
+    {
+      constexpr auto [...__is] = _IotaArray<_V0::size()>;
+      return array{std::rotr(__v[__is], __s[__is])...};
+    }
+
+  template<__simd_vec_type _Vp>
+    requires __unsigned_integer<typename _Vp::value_type>
+    [[__gnu__::__always_inline__]]
+    constexpr _Vp
+    rotr(const _Vp& __v, int __s) noexcept
+    {
+      constexpr auto [...__is] = _IotaArray<_Vp::size()>;
+      return array{std::rotr(__v[__is], __s)...};
+    }
+#endif
+
+#if USE_ELEMENTWISE
+#define APPLY(fun)                                                                                 \
+  using _Tp = typename _Vp::value_type;                                                            \
+  using _Ip = make_signed_t<_Tp>;                                                                  \
+  return _Elementwise<_Ip(_Tp), std::fun>::_S_apply(__v)
+#else
+#define APPLY(fun)                                                                                 \
+  constexpr auto [...__is] = _IotaArray<_Vp::size()>;                                              \
+  return array{std::fun(__v[__is])...}
+#endif
 
   template<__simd_vec_type _Vp>
     requires __unsigned_integer<typename _Vp::value_type>
@@ -102,10 +224,7 @@ namespace simd
     constexpr rebind_t<make_signed_t<typename _Vp::value_type>, _Vp>
     bit_width(const _Vp& __v) noexcept
     {
-      using _Ip = make_signed_t<typename _Vp::value_type>;
-      return rebind_t<_Ip, _Vp>([&](int __i) {
-	       return static_cast<_Ip>(std::bit_width(__v[__i]));
-	     });
+      APPLY(bit_width);
     }
 
   template<__simd_vec_type _Vp>
@@ -114,10 +233,7 @@ namespace simd
     constexpr rebind_t<make_signed_t<typename _Vp::value_type>, _Vp>
     countl_zero(const _Vp& __v) noexcept
     {
-      using _Ip = make_signed_t<typename _Vp::value_type>;
-      return rebind_t<_Ip, _Vp>([&](int __i) {
-	       return static_cast<_Ip>(std::countl_zero(__v[__i]));
-	     });
+      APPLY(countl_zero);
     }
 
   template<__simd_vec_type _Vp>
@@ -126,10 +242,7 @@ namespace simd
     constexpr rebind_t<make_signed_t<typename _Vp::value_type>, _Vp>
     countl_one(const _Vp& __v) noexcept
     {
-      using _Ip = make_signed_t<typename _Vp::value_type>;
-      return rebind_t<_Ip, _Vp>([&](int __i) {
-	       return static_cast<_Ip>(std::countl_one(__v[__i]));
-	     });
+      APPLY(countl_one);
     }
 
   template<__simd_vec_type _Vp>
@@ -138,10 +251,7 @@ namespace simd
     constexpr rebind_t<make_signed_t<typename _Vp::value_type>, _Vp>
     countr_zero(const _Vp& __v) noexcept
     {
-      using _Ip = make_signed_t<typename _Vp::value_type>;
-      return rebind_t<_Ip, _Vp>([&](int __i) {
-	       return static_cast<_Ip>(std::countr_zero(__v[__i]));
-	     });
+      APPLY(countr_zero);
     }
 
   template<__simd_vec_type _Vp>
@@ -150,10 +260,7 @@ namespace simd
     constexpr rebind_t<make_signed_t<typename _Vp::value_type>, _Vp>
     countr_one(const _Vp& __v) noexcept
     {
-      using _Ip = make_signed_t<typename _Vp::value_type>;
-      return rebind_t<_Ip, _Vp>([&](int __i) {
-	       return static_cast<_Ip>(std::countr_one(__v[__i]));
-	     });
+      APPLY(countr_one);
     }
 
   template<__simd_vec_type _Vp>
@@ -162,11 +269,9 @@ namespace simd
     constexpr rebind_t<make_signed_t<typename _Vp::value_type>, _Vp>
     popcount(const _Vp& __v) noexcept
     {
-      using _Ip = make_signed_t<typename _Vp::value_type>;
-      return rebind_t<_Ip, _Vp>([&](int __i) {
-	       return static_cast<_Ip>(std::popcount(__v[__i]));
-	     });
+      APPLY(popcount);
     }
+#undef APPLY
 
   template <typename _Tp, typename _Up, typename _Ap>
     requires ((sizeof(_Up) * _Ap::_S_size) % sizeof(_Tp) == 0)
