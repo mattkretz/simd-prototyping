@@ -71,22 +71,39 @@ archv3b := -march=x86-64-v3 -mtune=znver3
 archv4 := -march=x86-64-v4 -mtune=znver5 -mavx512fp16
 
 define lib_template
-$(objdir)/$(1)/%.o: lib/%.cpp include/bits/*.h lib/*.h
+$(objdir)/$(1)/libsupport.hpp \
+$(objdir)/$(1)/libsupport_fast.hpp \
+$(objdir)/$(1)/libsupport_finite.hpp: Makefile | print_compiler_info
+	@echo '#include "$(CURDIR)/lib/support.h"' > $$@
+
+$(objdir)/$(1)/libsupport.hpp.gch: $(objdir)/$(1)/libsupport.hpp include/bits/*.h lib/*.h
+	@printf -- '$$(msg_build) pre-compiled header for $(1)\n'
+	@$$(call call_compiler, $$(CXXFLAGS) -U_GLIBCXX_ASSERTIONS $(arch$(1)) -I include -c $$< -o $$@)
+
+$(objdir)/$(1)/%.o: lib/%.cpp $(objdir)/$(1)/libsupport.hpp.gch
 	@printf -- '$$(msg_build) $$@\n'
 	@mkdir -p $$(dir $$@)
-	@$$(call call_compiler,$$(CXXFLAGS) -U_GLIBCXX_ASSERTIONS $(arch$(1)) -I include -c -o $$@ $$<)
+	@$$(call call_compiler,$$(CXXFLAGS) -U_GLIBCXX_ASSERTIONS $(arch$(1)) -include $(objdir)/$(1)/libsupport.hpp -I include -c -o $$@ $$<)
 
-$(objdir)/$(1)/%_fast.o: lib/%_fast.cpp include/bits/*.h lib/*.h
+$(objdir)/$(1)/libsupport_fast.hpp.gch: $(objdir)/$(1)/libsupport_fast.hpp include/bits/*.h lib/*.h
+	@printf -- '$$(msg_build) pre-compiled header for $(1)_fast\n'
+	@$$(call call_compiler, $$(CXXFLAGS) -U_GLIBCXX_ASSERTIONS $(arch$(1)) -O2 -ffast-math -I include -c $$< -o $$@)
+
+$(objdir)/$(1)/%_fast.o: lib/%_fast.cpp $(objdir)/$(1)/libsupport_fast.hpp.gch
 	@printf -- '$$(msg_build) $$@\n'
 	@mkdir -p $$(dir $$@)
-	@$$(call call_compiler,$$(CXXFLAGS) -U_GLIBCXX_ASSERTIONS $(arch$(1)) -O2 -ffast-math -I include -c -o $$@ $$<)
+	@$$(call call_compiler,$$(CXXFLAGS) -U_GLIBCXX_ASSERTIONS $(arch$(1)) -O2 -ffast-math -include $(objdir)/$(1)/libsupport_fast.hpp -I include -c -o $$@ $$<)
 
-$(objdir)/$(1)/finite-%.o: lib/%.cpp include/bits/*.h lib/*.h
+$(objdir)/$(1)/libsupport_finite.hpp.gch: $(objdir)/$(1)/libsupport_finite.hpp include/bits/*.h lib/*.h
+	@printf -- '$$(msg_build) pre-compiled header for $(1)_finite\n'
+	@$$(call call_compiler, $$(CXXFLAGS) -U_GLIBCXX_ASSERTIONS $(arch$(1)) -ffinite-math-only -I include -c $$< -o $$@)
+
+$(objdir)/$(1)/finite-%.o: lib/%.cpp $(objdir)/$(1)/libsupport_finite.hpp.gch
 	@printf -- '$$(msg_build) $$@\n'
 	@mkdir -p $$(dir $$@)
-	@$$(call call_compiler,$$(CXXFLAGS) -U_GLIBCXX_ASSERTIONS $(arch$(1)) -ffinite-math-only -I include -c -o $$@ $$<)
+	@$$(call call_compiler,$$(CXXFLAGS) -U_GLIBCXX_ASSERTIONS $(arch$(1)) -ffinite-math-only -include $(objdir)/$(1)/libsupport_finite.hpp -I include -c -o $$@ $$<)
 
-$(objdir)/$(1)/finite-%_fast.o: lib/%_fast.cpp include/bits/*.h lib/*.h
+$(objdir)/$(1)/finite-%_fast.o:
 	@printf -- '$$(msg_build) $$@\n'
 	@mkdir -p $$(dir $$@)
 	@touch $$@

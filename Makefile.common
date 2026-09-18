@@ -216,11 +216,11 @@ $(objdir)/$(1).depend: $(objdir)/$(1).hpp
 
 include $(objdir)/$(1).depend
 
-$(objdir)/$(1).hpp.gch: $(objdir)/$(1).hpp | print_compiler_info
+$(objdir)/$(1).hpp.gch: $(objdir)/$(1).hpp
 	@printf -- '$$(msg_build) pre-compiled header for $(1)\n'
 	@$$(call call_compiler, $$(CXXFLAGS) -march=$(1) -c $$< -o $$@)
 
-$(objdir)/$(1).fast-math.hpp.gch: $(objdir)/$(1).fast-math.hpp | print_compiler_info
+$(objdir)/$(1).fast-math.hpp.gch: $(objdir)/$(1).fast-math.hpp
 	@printf -- '$$(msg_build) pre-compiled fast-math header for $(1)\n'
 	@$$(call call_compiler, $$(CXXFLAGS) -ffast-math -march=$(1) -c $$< -o $$@)
 
