@@ -299,6 +299,21 @@ namespace simd
 	 }
     };
 
+  template <typename _Arg0, typename... _Args, bool (&_Func)(_Arg0, _Args...)>
+    struct _Elementwise<bool(_Arg0, _Args...), _Func>
+    {
+      static_assert(false, "do it yourself");
+
+      template <typename _A0, __simd_vec_type... _Vs>
+	[[__gnu__::__always_inline__]]
+	static constexpr typename basic_vec<_Arg0, _A0>::mask_type
+	_S_apply(const basic_vec<_Arg0, _A0>& __v0, const _Vs&... __rest)
+	 {
+	   using _RV = typename basic_vec<_Arg0, _A0>::mask_type;
+	   return _RV([&](int __i) { return _Func(__v0[__i], __rest[__i]...); });
+	 }
+    };
+
   template <__vectorizable _Tp, __abi_tag _Ap>
     requires (_Ap::_S_nreg == 1)
       && (!__complex_like<_Tp>)

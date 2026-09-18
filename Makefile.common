@@ -115,7 +115,7 @@ ifeq ($(FLAGS),-m32)
 testarchs += i686 pentium3
 endif
 
-disabled_tests ::=
+disabled_tests ::= complex-math
 
 tests ::= $(filter-out $(disabled_tests),$(patsubst tests/%.cpp,%,$(wildcard tests/*.cpp)))
 

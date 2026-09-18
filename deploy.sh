@@ -10,8 +10,8 @@ set -e
 
 # Source and destination directories
 SRC_DIR="include/bits"
-DEST_DIR="/home/mkretz/src/gcc-master/libstdc++-v3/include/bits"
-TEST_DIR="/home/mkretz/src/gcc-master/libstdc++-v3/testsuite/std/simd"
+DEST_DIR="/home/mkretz/src/gcc-simd/libstdc++-v3/include/bits"
+TEST_DIR="/home/mkretz/src/gcc-simd/libstdc++-v3/testsuite/std/simd"
 
 if ! test -d "$DEST_DIR"; then echo "$DEST_DIR is missing"; fi
 if ! test -d "$TEST_DIR"; then echo "$TEST_DIR is missing"; fi
@@ -156,6 +156,7 @@ all_filters() {
     | filter VIR_PATCH_TEST_STORES \
     | filter VIR_ASSERT_SANITY \
     | filter VIR_CONSTEVAL_BROADCAST \
+    | filter SIMD_CONCEPTS \
     | fix_copyright
 }
 

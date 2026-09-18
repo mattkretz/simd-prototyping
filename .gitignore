@@ -8,3 +8,6 @@ make-on-virgo
 *.S
 AGENTS.md
 examples
+docs
+llm-docs
+.opencode

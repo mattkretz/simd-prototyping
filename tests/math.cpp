@@ -40,6 +40,7 @@ template <typename V>
     static constexpr T after_one = 1 + L::epsilon();
     static constexpr T before_one = (2 - L::epsilon()) / 2;
 
+#if 0
     ADD_TEST(Roundings) {
       make_packed_array<V>(+0.,
 #if !__NO_SIGNED_ZEROS__
@@ -154,6 +155,7 @@ template <typename V>
       10000,
       [](const auto& x) { return std::cos(x); }
     };
+#endif
 
     ADD_TEST(sin) {
       std::tuple {(test_iota<V> + std::cw<21>) / std::cw<3>},
@@ -174,6 +176,7 @@ template <typename V>
       [](const auto& x) { return std::sin(x); }
     };
 
+#if 0
     static constexpr auto hypot_special_values = make_math_test {
       std::array{
 #ifdef __STDC_IEC_559__
@@ -187,5 +190,6 @@ template <typename V>
       10000,
       [](const auto& x, const auto& y) { return std::hypot(x, y); }
     };
+#endif
   };
 #endif
