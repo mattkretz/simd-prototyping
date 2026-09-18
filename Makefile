@@ -251,15 +251,27 @@ $(check_targets): $(objdir)/compile_commands.json $(wildcard tests/*.cpp) Makefi
 		$(file >>$@,check/fast-math.$t.$a/$y.$w)\
 	))))
 
-REPORTFLAGS=-fmem-report -ftime-report -Q
+REPORTFLAGS=-fmem-report -ftime-report # -Q
 
-$(objdir)/%.report:
-	@echo "Build time reports for $*"
-	@$(CXX) $(CXXFLAGS) $(REPORTFLAGS) -march=$(call getarch,$*) \
+.PHONY: FORCE
+$(objdir)/%.report: FORCE
+	@mkdir -p $(dir $@)
+	@echo "Build time reports for $*" | tee -a $@
+	@echo "$(LINK_CXX) $(CXXFLAGS) $(REPORTFLAGS)" >> $@
+	@schedtool -F -p 10 -a 0xf -e $(LINK_CXX) $(CXXFLAGS) $(REPORTFLAGS) -march=$(call getarch,$*) \
+		-D UNITTEST_TYPE="$(call gettype,$*)" \
+		-D UNITTEST_WIDTH=$(call getwidth,$*) \
+		-c -o $(objdir)/$*.o tests/$(call gettest,$*).cpp 2>&1 | tee -a $@
+	@echo "Build time reports for $* done"
+
+$(objdir)/%.perf.data: FORCE
+	@mkdir -p $(dir $@)
+	@echo "Run perf record on GCC for $*" | tee -a $@
+	@echo "$(LINK_CXX) $(CXXFLAGS)" >> $@
+	@perf record --call-graph fp -o $@ -- $(LINK_CXX) $(CXXFLAGS) -march=$(call getarch,$*) \
 		-D UNITTEST_TYPE="$(call gettype,$*)" \
 		-D UNITTEST_WIDTH=$(call getwidth,$*) \
 		-c -o $(objdir)/$*.o tests/$(call gettest,$*).cpp
-	@echo "Build time reports for $* done"
 
 helptxt := $(objdir)/help.txt
 
