@@ -170,7 +170,10 @@ template <typename V>
 #ifdef __STDC_IEC_559__
 	nan, nan, inf, -inf, -zero, denorm_min, norm_min / 3,
 #endif
-	zero, norm_min, T(1), T(2), max / 5, max / 3, max / 2, max
+	zero, norm_min, T(1), T(2), max / 5, max / 3, max / 2, max,
+	T(1 << 10), T(1 << 11), T(1 << 12), T(1 << 13), T(1 << 14), T(1 << 15), T(1 << 16),
+	T(1 << 17), T(1 << 18), T(1 << 19), T(1 << 20), T(1 << 21), T(1 << 22), T(1 << 23),
+	T(1 << 24), T(1 << 25), T(1 << 26), T(1 << 27), T(1 << 28), T(1 << 29)
       },
       10000,
       [](const auto& x) { return std::sin(x); }
