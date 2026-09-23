@@ -527,6 +527,15 @@ namespace simd
     llround(const _Vp& __x)
     { static_assert(false, "TODO"); }
 
+  template <_TargetTraits _Traits, __vec_builtin _TV>
+    _TV
+    __roundeven(_TV __x)
+    {
+      using _Tp = __vec_value_type<_TV>;
+      constexpr auto [...__is] = _IotaArray<__width_of<_TV>>;
+      return _TV{_Tp(__builtin_roundeven(__x[__is]))...};
+    }
+
   template <_TargetTraits _Traits = {}, __math_floating_point _Vp>
     [[__gnu__::__always_inline__]]
     constexpr __deduced_vec_t<_Vp>
