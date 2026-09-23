@@ -87,4 +87,4 @@ help: bin/compile_commands.json
 	@echo "all"
 
 ../obj/libsimd.a: ../lib/*.* ../include/bits/*.h
-	$(MAKE) -C .. obj/libsimd.a
+	@../make.py

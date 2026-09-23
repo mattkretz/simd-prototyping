@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright © 2026      GSI Helmholtzzentrum fuer Schwerionenforschung GmbH
+#                       Matthias Kretz <m.kretz@gsi.de>
+#
+# Included via `include` by the build file make.py generates on the fly.
+
+ninja_required_version = 1.11
+
+cxxflags_common = -std=c++26 -Wall -Wextra -O2 -g0 -Wno-attributes -D_GLIBCXX_ASSERTIONS=1 -D_GLIBCXX_SIMD_COND_EXPLICIT_MASK_CONVERSION -DVIR_PATCH_PERMUTE_DYNAMIC -DVIR_PATCH_MATH -DVIR_PATCH_TEST_STORES -DVIR_ASSERT_SANITY -DVIR_PATCH_IMPROVE_CX=3
+
+# additional flags for 'make.py ci'
+cxxflags_ci = -Werror
+
+cxxflags_clang = $cxxflags_common -Wno-unknown-pragmas -ferror-limit=3
+
+cxxflags_gcc = $cxxflags_common -fconcepts-diagnostics-depth=2 -fconstexpr-ops-limit=67108864 -fmax-errors=6 -freflection -Wno-psabi -static-libstdc++ -fno-operator-names
+
+# --- compiler info ---
+
+rule print_compiler_info
+  command = tmp='$gcc_toolchain'; printf '  %s (%s)\n  %s%b%s\n -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-\n' '$cxx' "$$ICECC_CXX" '$cxx_version' "$${tmp:+\\n  GCC toolchain: }" "$$tmp"
+  description = Compiler Info:
+
+build print_compiler_info: print_compiler_info
+
+# --- libsimd.a / libsimd.so ---
+
+rule libsupport_hpp
+  command = echo '#include "$srcdir/lib/support.h"' > $out
+  description = Generate $out
+
+rule compile_lib
+  command = $srcdir/compile.sh $njobs $cxx $cxxflags $flags -include $hpp -MD -MF $out.d -c $in -o $out
+  description = $label_build $out
+  deps = gcc
+  depfile = $out.d
+
+rule ar
+  command = ar rcs $out $in
+  description = $label_link $out
+
+rule shared
+  command = $linkcxx $cxxflags -fno-lto -shared -o $out $in
+  description = $label_link $out
+
+# --- PCH ---
+
+rule gen_pch_hpp
+  command = grep -h '^ *# *include ' $in | grep -v unittest.h | sed 's,","$srcdir/tests/,' > $out
+  description = Generate $out
+
+rule cp
+  command = cp $in $out
+  description = Copy $out
+
+rule compile_pch
+  command = $srcdir/compile.sh $njobs $cxx $cxxflags $flags -MD -MF $out.d -c $in -o $out
+  description = $label_pch $in
+  deps = gcc
+  depfile = $out.d
+
+# --- tests (.o / .exe / check) ---
+
+rule compile
+  command = $srcdir/compile.sh $njobs $cxx -march=$arch -DUNITTEST_TYPE="$type" -DUNITTEST_WIDTH=$width $cxxflags $fastmath -include $hpp -MD -MF $out.d -c $in -o $out
+  description = $label_build $out
+  deps = gcc
+  depfile = $out.d
+
+rule link
+  command = $linkcxx $cxxflags $fastmath -march=$arch -o $out $o libsimd.a
+  description = $label_link $out
+
+rule run
+  command = $srcdir/run_test.sh "$sim" $out
+  description = $label_run $out
+
+# --- constexpr / math-traits / generic-traits .s ---
+
+rule compile_s
+  command = $srcdir/compile.sh $njobs $cxx $cxxflags $flags -MD -MF $out.d -S -o $out $in
+  description = $label_build $out
+  deps = gcc
+  depfile = $out.d
+
+# --- codegen .s + instruction check ---
+
+rule compile_codegen_s
+  command = $srcdir/compile.sh $njobs $cxx $cxxflags -masm=intel -march=skylake -fcf-protection=none -MD -MF $out.d -S -o $out $in && grep -v '^\s*\.' $out | c++filt > $out.tmp && mv $out.tmp $out
+  description = $label_build $out
+  deps = gcc
+  depfile = $out.d
+
+rule run_codegen_check
+  command = $srcdir/codegen/check.sh "$srcdir/codegen/$name.c++" $in
+  description = Check $in
+
+# --- utilities ---
+
+rule write_compile_commands
+  command = $srcdir/write_compile_commands.sh "$out" "$cxx" "$srcdir/constexpr_tests.cpp" $archs -- $flags
+  description = Generate compile_commands.json
+
+rule invoke_tidy
+  command = clang-tidy --config-file=$srcdir/.clang-tidy -p $srcdir/obj $in
+  description = Clang Tidy
