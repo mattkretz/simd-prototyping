@@ -2205,6 +2205,8 @@ namespace simd
 
       static constexpr bool _S_is_partial = _DataType1::_S_is_partial;
 
+      using __canon_value_type = __canonical_vec_type_t<_Tp>;
+
     public:
       using value_type = _Tp;
 
@@ -2219,6 +2221,24 @@ namespace simd
 	__r._M_data1 = __y;
 	return __r;
       }
+
+      /** @internal
+       * Overload of the above to simplify construction from canonical vecs.
+       *
+       * basic_vec only has conversion from vecs of value_type whereas its _S_init allows canonical
+       * vecs.
+       */
+      template <typename _V0 = _DataType0, typename _V1 = _DataType1>
+	requires __vec_builtin<typename _V0::_DataType> && __vec_builtin<typename _V1::_DataType>
+	[[__gnu__::__always_inline__]]
+	static constexpr basic_vec
+	_S_init(typename _V0::_DataType __x, typename _V1::_DataType __y)
+	{
+	  basic_vec __r;
+	  __r._M_data0._M_data = __x;
+	  __r._M_data1._M_data = __y;
+	  return __r;
+	}
 
       /** @internal
        * @copydoc basic_vec::_S_gen_with_offset
