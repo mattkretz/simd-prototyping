@@ -17,6 +17,8 @@
 
 #include <string_view>
 #include <climits>
+#include <random>
+#include <ranges>
 
 namespace test
 {
@@ -78,6 +80,8 @@ using run_function = void(*)();
 static std::int64_t passed_tests = 0;
 
 static std::int64_t failed_tests = 0;
+
+static std::philox4x64 random_engine = {};
 
 static bool first_fail = true;
 // ------------------------------------------------
@@ -1420,13 +1424,19 @@ template <typename V>
 	    auto tester = test_ref->tester;
 	    constexpr auto [...is] = std::_IotaArray<test_ref->values.size()>;
 	    constexpr std::array arg0s = make_packed_array<V>(test_ref->values[is]...);
+	    using T = typename V::value_type;
+	    static_assert(std::is_floating_point_v<T>);
+	    std::vector<V> rnd_args(test_ref->n_random / V::size());
+	    std::normal_distribution<std::conditional_t<(sizeof(T) < sizeof(float)), float, T>>
+	      dist(T(), std::numeric_limits<T>::max() / 8);
+	    for (auto& v : rnd_args)
+	      v = V([&](int) { return T(dist(random_engine)); });
 	    if constexpr (requires(V x) { { tester(x) } -> std::same_as<V>; })
 	      {
 		const auto before = failed_tests;
 		//constexpr_verifier t0;
 		runtime_verifier t1{"constprop"};
 		runtime_verifier t2{"runtime"};
-		using T = typename V::value_type;
 		try
 		  {
 		    template for (constexpr int a0i : std::_IotaArray<arg0s.size()>)
@@ -1444,7 +1454,7 @@ template <typename V>
 		  {
 		    ++failed_tests;
 		  }
-		for (const V& x : arg0s)
+		for (const V& x : std::views::concat(arg0s, rnd_args))
 		  {
 		    FloatExceptCompare fec;
 		    test_ref->adjust(fec);
@@ -1471,7 +1481,6 @@ template <typename V>
 		//constexpr_verifier t0;
 		runtime_verifier t1{"constprop"};
 		runtime_verifier t2{"runtime"};
-		using T = typename V::value_type;
 		try
 		  {
 		    template for (constexpr int a0i : std::_IotaArray<arg0s.size()>)
