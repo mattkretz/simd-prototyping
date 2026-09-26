@@ -215,7 +215,7 @@ namespace simd
 #else
 #define APPLY(fun)                                                                                 \
   constexpr auto [...__is] = _IotaArray<_Vp::size()>;                                              \
-  return array{std::fun(__v[__is])...}
+  return array{make_signed_t<typename _Vp::value_type>(std::fun(__v[__is]))...}
 #endif
 
   template<__simd_vec_type _Vp>
