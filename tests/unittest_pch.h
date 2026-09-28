@@ -288,6 +288,14 @@ public:
       }
   }
 
+  bool
+  is_failed() const
+  {
+    const int difference = second_state ^ first_state;
+    return difference != 0 && ((second_state | (first_state & ignore_spurious))
+				 ^ (first_state | (second_state & ignore_missing)));
+  }
+
   // call after second math function invocation with different implementation but equal arguments
   [[gnu::always_inline]]
   auto
@@ -331,6 +339,10 @@ public:
   void record_first() {}
 
   void record_second() {}
+
+  bool
+  is_failed() const
+  { return false; }
 
   auto verify_equal_state(auto&) const {
     return additional_info();
@@ -1470,6 +1482,21 @@ template <typename V>
 		      ("normal||0: {}", isnormal(x) || x == std::cw<0>);
 		    fec.verify_equal_state(t2)("inputs: {} == {::a}", x, x)
 		      ("result: {} == {::a}", res, res);
+		    if (fec.is_failed())
+		      {
+			for (const T x1 : x)
+			  {
+			    const V v1 = x1;
+			    fec.reset();
+			    const V res1 = test_ref->tester(v1);
+			    fec.record_first();
+			    const V expect1 = test_ref->tester(make_value_unknown(x1));
+			    fec.record_second();
+			    fec.verify_equal_state(t2)("inputs: {} == {::a}", v1, v1)
+			      ("result: {} == {::a}", res1, res1)
+			      ("expect: {} == {::a}", expect1, expect1);
+			  }
+		      }
 		  }
 		if (before == failed_tests)
 		  std::println("{}", " ✅ PASS");
