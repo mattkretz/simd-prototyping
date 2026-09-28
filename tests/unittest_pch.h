@@ -1478,7 +1478,7 @@ template <typename V>
 		      return test_ref->tester(make_value_unknown(x[i]));
 		    });
 		    fec.record_second();
-		    t2.verify_equal_to_ulp(res, expect, std::cw<1>)("inputs: {}", x)
+		    t2.verify_equal_to_ulp(res, expect, std::cw<1>)("inputs: {} {::a}", x, x)
 		      ("normal||0: {}", isnormal(x) || x == std::cw<0>);
 		    fec.verify_equal_state(t2)("inputs: {} == {::a}", x, x)
 		      ("result: {} == {::a}", res, res);
