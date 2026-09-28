@@ -122,20 +122,20 @@ namespace simd
 
 #define _GLIBCXX_SIMD_MATH_2X_CALL(fn, arg)                                                        \
   remove_cvref_t<decltype(arg._M_get_high()._M_get())> __hi;                                       \
-  auto __lo = fn(arg._M_get_low()._M_get(), arg._M_get_high()._M_get());                           \
+  auto __lo = fn(arg._M_get_low()._M_get(), arg._M_get_high()._M_concat_data(true));               \
   asm("" : "={xmm1}"(__hi), "+{xmm0}"(__lo))
 
 #define _GLIBCXX_SIMD_MATH_2X_CALL2(fn, arg0, arg1)                                                \
   remove_cvref_t<decltype(arg0._M_get_high()._M_get())> __hi;                                      \
   auto __lo = fn(arg0._M_get_low()._M_get(), arg1._M_get_low()._M_get(),                           \
-		 arg0._M_get_high()._M_get(), arg1._M_get_high()._M_get());                        \
+		 arg0._M_get_high()._M_concat_data(true), arg1._M_get_high()._M_concat_data(true));\
   asm("" : "={xmm1}"(__hi), "+{xmm0}"(__lo))
 
 #define _GLIBCXX_SIMD_MATH_2X_CALL3(fn, arg0, arg1, arg2)                                          \
   remove_cvref_t<decltype(arg0._M_get_high()._M_get())> __hi;                                      \
   auto __lo = fn(arg0._M_get_low()._M_get(), arg1._M_get_low()._M_get(),                           \
-		 arg2._M_get_low()._M_get(), arg0._M_get_high()._M_get(),                          \
-		 arg1._M_get_high()._M_get(), arg2._M_get_high()._M_get());                        \
+		 arg2._M_get_low()._M_get(), arg0._M_get_high()._M_concat_data(true),              \
+		 arg1._M_get_high()._M_concat_data(true), arg2._M_get_high()._M_concat_data(true));\
   asm("" : "={xmm1}"(__hi), "+{xmm0}"(__lo))
 
 #define _GLIBCXX_SIMD_MATH_RET_TYPE(V0, V1) V0
@@ -147,16 +147,18 @@ namespace simd
 #else
 
 #define _GLIBCXX_SIMD_MATH_2X_CALL(fn, arg)                                                        \
-  const auto [__lo, __hi] = fn(arg._M_get_low()._M_get(), arg._M_get_high()._M_get())
+  const auto [__lo, __hi] = fn(arg._M_get_low()._M_get(), arg._M_get_high()._M_concat_data(true))
 
 #define _GLIBCXX_SIMD_MATH_2X_CALL2(fn, arg0, arg1)                                                \
   const auto [__lo, __hi] = fn(arg0._M_get_low()._M_get(), arg1._M_get_low()._M_get(),             \
-			       arg0._M_get_high()._M_get(), arg1._M_get_high()._M_get())
+			       arg0._M_get_high()._M_concat_data(true),                            \
+			       arg1._M_get_high()._M_concat_data(true))
 
 #define _GLIBCXX_SIMD_MATH_2X_CALL3(fn, arg0, arg1, arg2)                                          \
   const auto [__lo, __hi] = fn(arg0._M_get_low()._M_get(), arg1._M_get_low()._M_get(),             \
-			       arg2._M_get_low()._M_get(), arg0._M_get_high()._M_get(),            \
-			       arg1._M_get_high()._M_get(), arg2._M_get_high()._M_get())
+			       arg2._M_get_low()._M_get(), arg0._M_get_high()._M_concat_data(true),\
+			       arg1._M_get_high()._M_concat_data(true),                            \
+			       arg2._M_get_high()._M_concat_data(true))
 
 #define _GLIBCXX_SIMD_MATH_RET_TYPE(V0, V1) pair<V0, V1>
 
@@ -268,7 +270,7 @@ namespace simd
       else if constexpr (_Vp::abi_type::_S_nreg == 1 && _Traits._M_fast_math())                    \
 	return _Vp::_S_init(__fast_##fn<_ArchTraits(_Traits)._M_math_abi()>(__x._M_get()));        \
       else if constexpr (_Vp::abi_type::_S_nreg == 1)                                              \
-	return _Vp::_S_init(__##fn<_Traits._M_math_abi()>(__x._M_get()));                          \
+	return _Vp::_S_init(__##fn<_Traits._M_math_abi()>(__x._M_concat_data(true)));              \
       else if constexpr (__can_dispatch_2x<_Vp>() && _Traits._M_fast_math()                        \
 			   && !_GLIBCXX_SIMD_HAS_SIMD_CLONE(fn))                                   \
 	{                                                                                          \
@@ -654,7 +656,7 @@ namespace simd
     { static_assert(false, "TODO"); }
 
   template <_TargetTraits _Traits = {}, __math_floating_point _Vp>
-    [[__gnu__::__always_inline__]]
+    [[__gnu__::__always_inline__, __gnu__::__const__]]
     constexpr typename __deduced_vec_t<_Vp>::mask_type
     isfinite(const _Vp& __x)
     {
@@ -687,20 +689,20 @@ namespace simd
 #endif
 
   template <__math_floating_point _Vp>
-    [[__gnu__::__always_inline__]]
+    [[__gnu__::__always_inline__, __gnu__::__const__]]
     constexpr typename __deduced_vec_t<_Vp>::mask_type
     isinf(const _Vp& __x)
     { return static_cast<const __deduced_vec_t<_Vp>&>(__x)._M_isinf(); }
 
   template <__math_floating_point _Vp>
-    [[__gnu__::__always_inline__]]
+    [[__gnu__::__always_inline__, __gnu__::__const__]]
     constexpr typename __deduced_vec_t<_Vp>::mask_type
     isnan(const _Vp& __x)
     { return static_cast<const __deduced_vec_t<_Vp>&>(__x)._M_isnan(); }
 #if VIR_PATCH_MATH
 
   template <_TargetTraits _Traits = {}, __math_floating_point _Vp>
-    [[__gnu__::__always_inline__]]
+    [[__gnu__::__always_inline__, __gnu__::__const__]]
     constexpr typename __deduced_vec_t<_Vp>::mask_type
     isnormal(const _Vp& __x)
     {
