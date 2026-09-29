@@ -41,12 +41,14 @@ template <typename V>
 #endif
 #if !_GLIBCXX_FAST_MATH
 	L::denorm_min(),
+	L::denorm_min() * 17,
+	L::denorm_min() * 0x35f1,
 	norm_min / 3,
 #endif
 #if !__NO_SIGNED_ZEROS__
 	-zero,
 #endif
-	zero, norm_min, T(1), T(2), max / 5, max / 3, max / 2, max
+	zero, norm_min, 3 * norm_min, T(1), T(2), max / 5, max / 3, max / 2, max
       },
       10000000,
       [](const auto& x) { return std::sin(x); },
