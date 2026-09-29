@@ -37,93 +37,103 @@ namespace std::simd
       using T = __vec_value_type<TV>;
       if constexpr (is_same_v<T, float>)
 	{
-	  using float_v = simd::vec<T, N>;
-	  using signed_v = simd::rebind_t<__integer_from<sizeof(T)>, float_v>;
-	  using unsigned_v = simd::rebind_t<_UInt<sizeof(T)>, float_v>;
+	  using V = simd::vec<T, N>;
+	  using M = simd::mask<T, N>;
+	  using I = __integer_from<sizeof(T)>;
+	  using IV = simd::rebind_t<I, V>;
+	  using UV = simd::rebind_t<_UInt<sizeof(T)>, V>;
 
-	  float_v xf = float_v(x);
+	  const IV abs_xbits = std::bit_cast<IV>(x) & 0x7fff'ffff;
 
-	  // Hard lanes: |x| large enough that the 3-part reduction loses precision
-	  // (and risks spurious FE_OVERFLOW), |x| small enough that the polynomial's
+	  // |x| small enough that the polynomial's
 	  // r*r underflows (spurious FE_UNDERFLOW), or non-finite. They are computed
 	  // with the exact scalar std::sin; the SIMD polynomial only handles the easy
 	  // lanes.
-	  constexpr T small = std::sqrt(numeric_limits<T>::min());
+	  constexpr T small = T(1) / T(1ull << (numeric_limits<T>::digits / 2)); // 0x1p-12f
 
 	  // only 31 bits in n_i / avoid UB in [conv.fpint]
-	  constexpr T large = T(1ull << numeric_limits<__integer_from<sizeof(T)>>::digits) * 2;
+	  constexpr T large = T(1ull << numeric_limits<I>::digits) * 2;
 
-	  const auto is_finite = simd::isfinite(xf);
+	  // small x: sin(x) = x (because in x + x^3, x^3 is more than 2^24 times smaller than x,
+	  // resulting in x)
+	  const M is_not_small = abs_xbits >= std::bit_cast<I>(small);
+	  const M is_not_large = abs_xbits <= std::bit_cast<I>(large);
+	  const M do_polynomial = is_not_small && is_not_large;
+	  const bool is_simple = all_of(do_polynomial);
 
-	  // Sanitize so the reduction/polynomial never sees the hard lanes, which would
-	  // otherwise raise spurious FE_OVERFLOW/FE_INVALID even though their results are
-	  // discarded.
-	  if (!all_of(is_finite)) [[unlikely]]
-	    xf = simd::select(is_finite, xf, T(1));
+	  V xf = V(x);
+	  if (!is_simple) [[unlikely]] // benchmark: branchless, predicted, or not predicted?
+	    xf = simd::select(do_polynomial, xf, T(0)); // avoid spurious fp exceptions
 
-	  const auto is_large = abs(xf) > large;
-	  const auto is_small = abs(xf) < small;
-	  const auto do_scalar = is_small || is_large;
-	  if (any_of(do_scalar)) [[unlikely]]
-	    xf = simd::select(do_scalar, T(0), xf); // avoid FE_UNDERFLOW and FE_OVERFLOW
-
+	  // FIXME: nearbyint belows should be roundeven, but that fails to vectorize?
 #if __FP_FAST_FMA // assume fp-contraction
 	  // n = round(x / pi)
-	  const float_v n = roundeven(xf * numbers::inv_pi_v<float>);
-	  const signed_v n_i = static_cast<signed_v>(n);
+	  const V n = nearbyint(xf * numbers::inv_pi_v<float>);
+	  const IV n_i = static_cast<IV>(n);
 
 	  // r = x - n*pi (multi-part subtraction using FMAs)
 	  static constexpr T pi_1 =  0x1.921fb6p+1f;
 	  static constexpr T pi_2 = -0x1.777a5cp-24f;
 	  static constexpr T pi_3 = -0x1.ee59dap-49f;
-	  const float_v r = xf - n * pi_1 - n * pi_2 - n * pi_3;
+	  V r = xf - n * pi_1;
+	  if (any_of(std::bit_cast<V>(abs_xbits) > 2 * numbers::pi_v<T>)) [[likely]] // benchmark:
+	    // branchless, predicted, or not predicted?
+	    r = r - n * pi_2 - n * pi_3;
 #else
+	  // benchmark: is this branch faster even with FMA contraction?
 	  using I64 = __integer_from<sizeof(double)>;
-	  rebind_t<double, float_v> xd = xf;
-	  const auto n = roundeven(xd * numbers::inv_pi_v<double>);
-	  const signed_v n_i = static_cast<signed_v>( // truncation is fine
-				 static_cast<rebind_t<I64, float_v>>(n));
-	  const float_v r = static_cast<float_v>(xd - n * numbers::pi_v<double>);
+	  rebind_t<double, V> xd = xf;
+	  const auto n = nearbyint(xd * numbers::inv_pi_v<double>);
+	  const IV n_i = static_cast<IV>( // truncation is fine
+				 static_cast<rebind_t<I64, V>>(n));
+	  const V r = static_cast<V>(xd - n * numbers::pi_v<double>);
 #endif
 
 	  // Polynomial (Horner): y = c3; y = c2+r2*y; y = c1+r2*y; y = c0+r2*y; y = r+r3*y
-	  static constexpr T c0     = -0x1.55554ep-3f;
-	  static constexpr T c1     =  0x1.110f22p-7f;
-	  static constexpr T c2     = -0x1.9f7cd6p-13f;
-	  static constexpr T c3     =  0x1.5e6364p-19f;
-	  float_v r2 = r * r;
-	  float_v r3 = r2 * r;
-	  float_v y = c3;
+	  static constexpr T c0 = -0x1.55554ep-3f;
+	  static constexpr T c1 =  0x1.110f22p-7f;
+	  static constexpr T c2 = -0x1.9f7cd6p-13f;
+	  static constexpr T c3 =  0x1.5e6364p-19f;
+	  const V r2 = r * r;
+	  const V r3 = r2 * r;
+	  V y = c3;
 	  y = c2 + r2 * y;
 	  y = c1 + r2 * y;
 	  y = c0 + r2 * y;
 	  y = r + r3 * y;
 
-	  // Sign correction: octant parity XOR original input sign
-	  unsigned_v x_bits = std::bit_cast<unsigned_v>(x);
-	  unsigned_v sign_correction = ((unsigned_v(n_i) & 1u) << 31) ^ (x_bits & 0x80000000u);
-	  float_v result = std::bit_cast<float_v>(std::bit_cast<unsigned_v>(y) ^ sign_correction);
+	  // Sign correction:
+	  //               0   pi/2  pi       2pi
+	  // n_i=  -1 |  0 |  0 |  1 |  1 |  2 |  2
+	  //      flip|keep|keep|flip|flip|keep|keep
+	  const UV n_u = static_cast<UV>(n_i);
+	  const UV sign_corr = n_u << numeric_limits<I>::digits;
+	  y = std::bit_cast<V>(std::bit_cast<UV>(y) ^ sign_corr);
 
-	  // Overwrite the (rare) hard lanes with the exact scalar std::sin so that both
-	  // the value and the raised FP exceptions match the reference.
-	  TV res = result;
-	  if (any_of(do_scalar)) [[unlikely]]
+	  if (is_simple) [[likely]] // benchmark: predicted or not predicted?
+	    return y;
+
+	  // fix up sin(x)=x and sin(NaN)
+	  y = select(!is_not_small || isnan(V(x)), V(x), y); // benchmark: should this get a branch?
+
+	  // fix up sin(+/-inf) -> NaN
+	  if (any_of(isinf(V(x)))) [[unlikely]] // must branch to avoid spurious FE_INVALID
 	    {
+	      constexpr T inf = numeric_limits<T>::infinity();
+	      y = select(isinf(V(x)), inf - inf, y); // NaN with FE_INVALID
+	    }
+
+	  // Overwrite the remaining (large) elements that were set to 0 initially.
+	  const M need_scalar = !is_not_large && isfinite(V(x));
+	  TV res = y;
+	  if (any_of(need_scalar)) [[unlikely]] // benchmark: branchless, predicted, or not
+	    { // predicted?
 	      static_assert(numeric_limits<unsigned>::digits >= __width_of<TV>);
-	      const unsigned mask_bits = (do_scalar).to_ullong();
-	      // Optimization potential: Consider whether the __bit_foreach loop only runs at
-	      // popcount(mask_bits) <= 2. Otherwise, use a data-parallel translation of the
-	      // relevant branches in the scalar std::sin implementation.
+	      const unsigned mask_bits = need_scalar.to_ullong();
 	      __bit_foreach(mask_bits, [&](int i) {
 		res[i] = std::sin(x[i]);
 	      });
 	    }
-	  if (any_of(isinf(float_v(x)))) [[unlikely]]
-	    res = select(isinf(float_v(x)),
-			 numeric_limits<T>::infinity() - numeric_limits<T>::infinity(),
-			 float_v(res));
-	  if (any_of(isnan(float_v(x)))) [[unlikely]]
-	    res = select(isnan(float_v(x)), float_v(x), float_v(res));
 
 	  return res;
 	}
