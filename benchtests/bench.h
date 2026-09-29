@@ -606,6 +606,12 @@ template <class T, class... ExtraFlags>
 constexpr int DefaultRetries = 30;
 constexpr long DefaultIterations = 50'000;
 
+using CycleType = unsigned long long;
+
+[[gnu::always_inline]]
+static inline CycleType
+read_cycles();
+
 template <long Iterations = DefaultIterations, int Retries = DefaultRetries>
   [[gnu::noipa]]
   double
@@ -617,7 +623,7 @@ template <long Iterations = DefaultIterations, int Retries = DefaultRetries>
 #else
       double minimum = std::numeric_limits<double>::max();
 #endif
-      unsigned long tsc_start = 0;
+      CycleType cycle_start = 0;
       int todo = Retries;
       long it = 1;
 
@@ -627,11 +633,10 @@ template <long Iterations = DefaultIterations, int Retries = DefaultRetries>
         if (--it > 0) [[likely]]
           return true;
 
-        unsigned int tmp = 0;
-        const auto tsc_end = __rdtscp(&tmp);
+        const auto cycle_end = read_cycles();
         if (todo < Retries) [[likely]]
           {
-            const double elapsed = tsc_end - tsc_start;
+            const double elapsed = cycle_end - cycle_start;
             const double one_mean = elapsed / Iterations;
 #if USE_MEAN
             mean += one_mean;
@@ -647,7 +652,7 @@ template <long Iterations = DefaultIterations, int Retries = DefaultRetries>
           {
             --todo;
             it = Iterations + 1;
-            tsc_start = __rdtscp(&tmp);
+            cycle_start = read_cycles();
             return true;
           }
         return false;
@@ -669,12 +674,11 @@ template <typename Stat, long Iterations = DefaultIterations, int Retries = Defa
     Stat accum;
     for (int tries = 0; tries < Retries; ++tries)
       {
-        unsigned int tmp;
         long i = Iterations;
-        const auto start = __rdtscp(&tmp);
+        const auto start = read_cycles();
         for (; i; --i)
           fun(args...);
-        const auto end = __rdtscp(&tmp);
+        const auto end = read_cycles();
         const auto elapsed = end - start;
         accum.add(elapsed, tries);
       }
@@ -683,9 +687,6 @@ template <typename Stat, long Iterations = DefaultIterations, int Retries = Defa
       accum.result(1./Retries, 1./Iterations)
     };
   }
-
-using TscType = decltype(__rdtscp(nullptr));
-using CycleType = unsigned long long;
 
 /**
  * @internal
@@ -768,15 +769,16 @@ read_cycles()
         pmc = (pmc << (64 - g_pmc_width)) >> (64 - g_pmc_width);
       return (CycleType)(g_pmc_offset + pmc);
     }
-  return __rdtscp(nullptr);
+  unsigned int aux;
+  return __rdtscp(&aux);
 }
 
 struct AccMean
 {
-  TscType mean = 0.;
+  CycleType mean = 0.;
 
   void
-  add(const TscType elapsed, int)
+  add(const CycleType elapsed, int)
   { mean += elapsed; }
 
   double
@@ -786,10 +788,10 @@ struct AccMean
 
 struct AccMinimum
 {
-  TscType minimum = std::numeric_limits<TscType>::max();
+  CycleType minimum = std::numeric_limits<CycleType>::max();
 
   void
-  add(const TscType elapsed, int& tries)
+  add(const CycleType elapsed, int& tries)
   {
     if (elapsed < minimum)
       {
@@ -805,13 +807,13 @@ struct AccMinimum
 
 struct AccMedian
 {
-  std::vector<TscType> times;
+  std::vector<CycleType> times;
 
   AccMedian()
   { times.reserve(DefaultRetries); }
 
   void
-  add(const TscType elapsed, int)
+  add(const CycleType elapsed, int)
   { times.push_back(elapsed); }
 
   double
@@ -824,13 +826,13 @@ struct AccMedian
 
 struct AccMeanLowHalf
 {
-  std::vector<TscType> times;
+  std::vector<CycleType> times;
 
   AccMeanLowHalf()
   { times.reserve(DefaultRetries); }
 
   void
-  add(const TscType elapsed, int)
+  add(const CycleType elapsed, int)
   { times.push_back(elapsed); }
 
   double
