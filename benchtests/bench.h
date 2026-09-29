@@ -20,6 +20,12 @@
 #include <ranges>
 #include <vector>
 #include <x86gprintrin.h>
+#include <cpuid.h>
+#include <x86intrin.h>
+#include <linux/perf_event.h>
+#include <sys/syscall.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #include <sched.h>
 #include <cerrno>
 #include <cstring>
@@ -247,6 +253,22 @@ namespace
 {
   bool g_print_ip = false;
   bool g_print_speedup = true;
+
+  /**
+   * @internal The timing counter backend in use.
+   */
+  enum class CycleBackend
+  {
+    pmu,  ///< PMU unhalted core clocks (perf_event_open + RDPMC)
+    tsc   ///< rdtscp (base-clock TSC ticks)
+  };
+
+  CycleBackend g_cycle_backend = CycleBackend::tsc;
+  int g_perf_fd = -1;
+  struct perf_event_mmap_page* g_perf_page = nullptr;
+  unsigned int g_counter_id = 0;
+  long long g_pmc_offset = 0;
+  unsigned int g_pmc_width = 64;
 }
 
 template <class T, class B, class Ref = NoRef>
@@ -663,6 +685,91 @@ template <typename Stat, long Iterations = DefaultIterations, int Retries = Defa
   }
 
 using TscType = decltype(__rdtscp(nullptr));
+using CycleType = unsigned long long;
+
+/**
+ * @internal
+ * Set up the timing counter backend. Unless `force_tsc` is set, try to
+ * open the PMU "unhalted core clocks" event via perf_event_open and read
+ * the counter via RDPMC (the counter id, offset and width are taken from
+ * the mmap'ed perf_event_mmap_page under its seqlock). Fall back to
+ * rdtscp (base-clock TSC ticks) if any of that fails. Print a banner
+ * stating which counter the benchmark numbers are. The perf fd is
+ * intentionally kept open for the process lifetime.
+ */
+static void
+init_cycle_counter(bool force_tsc)
+{
+  if (!force_tsc)
+    {
+      struct perf_event_attr attr = {};
+      attr.size = sizeof(attr);
+      attr.type = PERF_TYPE_HARDWARE;
+      attr.config = PERF_COUNT_HW_CPU_CYCLES;
+      attr.exclude_kernel = 1;
+      attr.exclude_hv = 1;
+      g_perf_fd = syscall(SYS_perf_event_open, &attr, /*pid*/0, /*cpu*/-1,
+                          /*group_leader*/-1, /*flags*/0);
+      if (g_perf_fd >= 0)
+        {
+          void* page = mmap(nullptr, sysconf(_SC_PAGESIZE), PROT_READ,
+                            MAP_SHARED, g_perf_fd, 0);
+          if (page != MAP_FAILED)
+            {
+              g_perf_page = static_cast<struct perf_event_mmap_page*>(page);
+              unsigned int seq;
+              unsigned int id = 0;
+              long long offset = 0;
+              unsigned int width = 0;
+              unsigned int cap = 0;
+              do
+                {
+                  seq = g_perf_page->lock;
+                  if (seq & 1)
+                    continue;
+                  id = g_perf_page->index;
+                  offset = g_perf_page->offset;
+                  width = g_perf_page->pmc_width;
+                  cap = g_perf_page->cap_user_rdpmc;
+                }
+              while (g_perf_page->lock != seq);
+              if (id != 0 && 32 <= width && width <= 64 && cap == 1)
+                {
+                  g_cycle_backend = CycleBackend::pmu;
+                  g_counter_id = id;
+                  g_pmc_offset = offset;
+                  g_pmc_width = width;
+                }
+            }
+        }
+    }
+  if (g_cycle_backend == CycleBackend::pmu)
+    std::cout << "Counter: PMU unhalted core clocks (perf_event_open + RDPMC)\n";
+  else
+    std::cout << "Counter: rdtscp (base-clock TSC ticks, not core cycles)\n";
+}
+
+/**
+ * @internal
+ * Read the current timing counter: the PMU unhalted core clock counter
+ * (serialized with cpuid before the RDPMC, sign-extended to pmc_width in
+ * a signed type, offset added) or, in fallback mode, the rdtscp TSC.
+ */
+[[gnu::always_inline]]
+static inline CycleType
+read_cycles()
+{
+  if (g_cycle_backend == CycleBackend::pmu)
+    {
+      unsigned int _a, _b, _c, _d;
+      __cpuid(0, _a, _b, _c, _d);
+      long long pmc = (long long)__rdpmc(g_counter_id - 1);
+      if (g_pmc_width < 64)
+        pmc = (pmc << (64 - g_pmc_width)) >> (64 - g_pmc_width);
+      return (CycleType)(g_pmc_offset + pmc);
+    }
+  return __rdtscp(nullptr);
+}
 
 struct AccMean
 {
@@ -940,6 +1047,7 @@ usage()
                "     --no-sched      Do not set CPU affinity and FIFO scheduler\n"
                "     --no-cxctgus    Do not try _CxCtgus ABI variants\n"
                "     --only-power2   Only benchmark power-of-2 widths\n"
+               "     --tsc             Use rdtscp (TSC ticks) instead of the PMU cycle counter\n"
                " -h, --help          This message.\n";
 }
 
@@ -951,6 +1059,7 @@ main(int argc, char** argv)
     args.emplace_back(argv[i]);
 
   bool set_affinity = true;
+  bool force_tsc = false;
   for (const std::string& a : args)
     {
       if (a == "-a" || a == "--print-addr")
@@ -968,6 +1077,8 @@ main(int argc, char** argv)
 	use_cxctgus = false;
       else if (a == "--only-power2")
 	use_odd_widths = false;
+      else if (a == "--tsc")
+        force_tsc = true;
     }
   if (set_affinity)
     {
@@ -986,6 +1097,7 @@ main(int argc, char** argv)
       else
         std::cout << "Using FIFO scheduler with priority " << sp.sched_priority << "\n";
     }
+  init_cycle_counter(force_tsc);
   bench_main();
   return 0;
 }
