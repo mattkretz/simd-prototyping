@@ -11,6 +11,7 @@ template <int Special>
   struct Benchmark<Special>
   {
     static constexpr std::array info = {
+#define DELTA 1
 #if DELTA
       "ΔLatency", "ΔThroughput",
 #endif
@@ -24,6 +25,7 @@ template <int Special>
       static auto
       do_benchmark()
       {
+        using TT = value_type_t<T>;
         T a = T() + 0x1.fe8222p-10f;
 	//T b = T() + 0x1.82a4bcp-9f;
         // b = std::numeric_limits<T>::quiet_NaN();
@@ -32,10 +34,10 @@ template <int Special>
         if constexpr (Latency)
           return time_median<200'000>([=]() mutable {
                    T r = a;
-                   r = sin(vir::make_unknown(r));
-                   r = sin(vir::make_unknown(r));
-                   r = sin(vir::make_unknown(r));
-                   r = sin(vir::make_unknown(r));
+		   r = sin(vir::make_unknown(r)) * TT(200);
+		   r = sin(vir::make_unknown(r)) * TT(200);
+		   r = sin(vir::make_unknown(r)) * TT(200);
+		   r = sin(vir::make_unknown(r)) * TT(200);
                    vir::fake_read(r);
                    a = r;
                  }) * 0.25;
@@ -59,18 +61,10 @@ template <int Special>
         using TT = value_type_t<T>;
         alignas(4096) std::array<TT, 4096> inputs;
 	for (auto& x : inputs)
-	  x = std::normal_distribution<TT>(TT(), std::numbers::pi_v<TT> * 4)(rnd_gen);
-	/*        for (int i = 0; i < 1024; ++i)
-          {
-            constexpr TT mid = sqrt(std::numeric_limits<TT>::max());
-            inputs[i * 4 + 0] = 1/mid * (1 + i / TT(17));
-            inputs[i * 4 + 1] = std::numeric_limits<TT>::epsilon() + i / TT(1023);
-            inputs[i * 4 + 2] = mid * ((1024 - i) / TT(1025));
-            inputs[i * 4 + 3] = mid * (i / TT(1024));
-	    }*/
+	  x = std::normal_distribution<TT>(TT(), std::numbers::pi_v<TT> * 40)(rnd_gen);
         // finally, sprinkle one subnormal and one huge number into the mix
-	//inputs[3011] = std::numeric_limits<TT>::min() * TT(0.12);
-	//inputs[3903] = std::numeric_limits<TT>::max() * TT(0.93);
+	inputs[3011] = std::numeric_limits<TT>::min() * TT(0.12);
+	inputs[3903] = std::numeric_limits<TT>::max() * TT(0.93);
         using ::sin;
         using std::sin;
         return time_median<1>([&] {
@@ -90,31 +84,31 @@ template <int Special>
       run()
       {
 #if DELTA
-        T zero = T();
-        vir::fake_modify(zero);
-        auto process_one = [=] [[gnu::always_inline]] (auto fake, auto in) {
-          T a = in[0];
-          if constexpr (fake)
-            {
-              vir::fake_read(a);
-              a -= zero;
-            }
-          else
-            {
-              using ::sin;
-              using std::sin;
-              T r = sin(a);
-              a -= r;
-            }
-          return std::array {a};
-        };
+	using TT = value_type_t<T>;
+	T twohundred = T() + TT(200);
+	vir::fake_modify(twohundred);
+	auto process_one = [=] [[gnu::always_inline]] (auto fake, auto in) {
+	  T a = in[0];
+	  if constexpr (fake)
+	    {
+	      vir::fake_read(a);
+	      a *= twohundred;
+	    }
+	  else
+	    {
+	      using ::sin;
+	      using std::sin;
+	      a = sin(a) * twohundred;
+	    }
+	  return std::array {a};
+	};
 
-        std::array<T, 1> data[8] = {};
-        for (auto& d : data)
-          {
-            d[0] += 0x1.fe8222p-10f;
+	std::array<T, 1> data[8] = {};
+	for (auto& d : data)
+	  {
+	    d[0] += 0x1.fe8222p-10f;
 	    //d[1] += 0x1.82a4bcp-9f;
-          }
+	  }
 #endif
         return {
 #if DELTA
