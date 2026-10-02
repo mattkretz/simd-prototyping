@@ -123,7 +123,8 @@ template <typename V>
 		  T(0x1.8p23), T(-0x1.8p23)},
       10000,
       [](const auto& x) { return std::round(x); },
-      require_exact_fpexcept
+      require_exact_fpexcept,
+      0 // ULP
     };
 
     ADD_TEST(hypot) {

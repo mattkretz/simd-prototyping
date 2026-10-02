@@ -1319,6 +1319,7 @@ template <array_specialization ArgArray, typename Tester, typename AdjustFec = v
     const int n_random;
     Tester tester;
     AdjustFec adjust = default_fec_adjust;
+    const int allowed_ulp_distance = 1;
   };
 
 template <typename T, int N = sizeof(0ll) * CHAR_BIT * 4>
@@ -1456,8 +1457,8 @@ template <typename V>
 			constexpr V a0 = arg0s[a0i];
 			//const V x0 = test_ref->tester(a0, a1);
 			const V y0 = V([&](int i) -> T { return test_ref->tester(a0[i]); });
-			//t0.verify_equal_to_ulp(x0, y0, std::cw<1>);
-			t1.verify_equal_to_ulp(test_ref->tester(a0), y0, std::cw<1>);
+			t1.verify_equal_to_ulp(test_ref->tester(a0), y0,
+					       std::cw<test_ref->allowed_ulp_distance>);
 		      }
 		      //if (t0.okay)
 		      //++passed_tests;
@@ -1478,7 +1479,8 @@ template <typename V>
 		      return test_ref->tester(make_value_unknown(x[i]));
 		    });
 		    fec.record_second();
-		    t2.verify_equal_to_ulp(res, expect, std::cw<1>)("inputs: {} {::a}", x, x)
+		    t2.verify_equal_to_ulp(res, expect, std::cw<test_ref->allowed_ulp_distance>)
+		      ("inputs: {} {::a}", x, x)
 		      ("normal||0: {}", isnormal(x) || x == std::cw<0>);
 		    fec.verify_equal_state(t2)("inputs: {} == {::a}", x, x)
 		      ("result: {} == {::a}", res, res);
@@ -1516,14 +1518,12 @@ template <typename V>
 			  {
 			    constexpr V a0 = arg0s[a0i];
 			    constexpr V a1 = arg1s[a1i];
-			    //const V x0 = test_ref->tester(a0, a1);
-			    //const V x1 = test_ref->tester(a1, a0);
 			    const V y0 = V([&](int i) -> T { return test_ref->tester(a0[i], a1[i]); });
 			    const V y1 = V([&](int i) -> T { return test_ref->tester(a1[i], a0[i]); });
-			    //t0.verify_equal_to_ulp(x0, y0, std::cw<1>);
-			    //t0.verify_equal_to_ulp(x1, y1, std::cw<1>);
-			    t1.verify_equal_to_ulp(test_ref->tester(a0, a1), y0, std::cw<1>);
-			    t1.verify_equal_to_ulp(test_ref->tester(a1, a0), y1, std::cw<1>);
+			    t1.verify_equal_to_ulp(test_ref->tester(a0, a1), y0,
+						   std::cw<test_ref->allowed_ulp_distance>);
+			    t1.verify_equal_to_ulp(test_ref->tester(a1, a0), y1,
+						   std::cw<test_ref->allowed_ulp_distance>);
 			  }
 		      }
 		      //if (t0.okay)
@@ -1549,7 +1549,7 @@ template <typename V>
 						  make_value_unknown(y[i]));
 			});
 			fec.record_second();
-			t2.verify_equal_to_ulp(res, expect, std::cw<1>)
+			t2.verify_equal_to_ulp(res, expect, std::cw<test_ref->allowed_ulp_distance>)
 			  ("inputs: {}, {}", x, y)
 			  ("normal||0: {}, {}", isnormal(x) || x == std::cw<0>,
 			   isnormal(y) || y == std::cw<0>);
@@ -1557,7 +1557,8 @@ template <typename V>
 			  ("result: {} == {::a}", res, res);
 			res = test_ref->tester(y, x);
 			expect = V([&](int i) { return test_ref->tester(y[i], x[i]); });
-			t2.verify_equal_to_ulp(res, expect, std::cw<1>);
+			t2.verify_equal_to_ulp(res, expect,
+					       std::cw<test_ref->allowed_ulp_distance>);
 		      }
 		  }
 		if (before == failed_tests)
