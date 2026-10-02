@@ -208,7 +208,7 @@ double, 32                76.2           73.1           74.6
       const auto int_abs_x  = __vec_bit_cast<I>(abs_x);
       const auto int_t_abs  = __vec_bit_cast<I>(t_abs);
 
-      // a) for |x| without fractional mantissa bits: diff = 0
+      // a) for |x| without fractional mantissa bits (ulp(x) >= 1): diff = 0
       // b) for |x| >= 1: XOR cancels exponent bits and mantissa bits signifying values >= 1
       //                  If the MSB is at the .5 position we need to add 1 to the result
       // c) for |x| < 1: trunc(|x|) is 0 => so diff = bit-pattern of |x|
@@ -227,7 +227,8 @@ double, 32                76.2           73.1           74.6
       const auto exponent = __vec_bit_cast<I>(__vec_bit_cast<U>(biased_exp - bias)
 						    % numeric_limits<U>::digits);
       const auto threshold
-	= ((biased_exp > (mant_width + bias)) | (int_abs_x < one_bits))
+	= ((biased_exp >= (mant_width + bias)) // ulp(x) >= 1
+	     | (int_abs_x < one_bits)) // |x| < 1
 	    ? one_half_bits // a) + c)
 	    : (I(1) << (mant_width - 1)) >> exponent; // b)
 

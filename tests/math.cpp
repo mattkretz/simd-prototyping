@@ -36,6 +36,7 @@ template <typename V>
     static constexpr T nan = L::quiet_NaN();
 #endif
     static constexpr T zero = 0;
+    static constexpr T integer = T(1ull << (L::digits - 1));
 
     static constexpr T after_one = 1 + L::epsilon();
     static constexpr T before_one = (2 - L::epsilon()) / 2;
@@ -104,6 +105,9 @@ template <typename V>
 		  T(3), T(-3), T(9), T(-9),
 		  before_one, -before_one, after_one, -after_one,
 		  2 * before_one, -2 * before_one, 2 * after_one, -2 * after_one,
+		  integer, integer + 1, integer + 2, integer + 3,
+		  -integer, -integer - 1, -integer - 2, -integer - 3,
+		  2 * integer, integer / 2,
 #if !__FINITE_MATH_ONLY__
 		  inf, -inf, nan,
 #endif
