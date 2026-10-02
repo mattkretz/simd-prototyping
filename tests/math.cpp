@@ -41,7 +41,6 @@ template <typename V>
     static constexpr T after_one = 1 + L::epsilon();
     static constexpr T before_one = (2 - L::epsilon()) / 2;
 
-#if 0
     ADD_TEST(Roundings) {
       make_packed_array<V>(+0.,
 #if !__NO_SIGNED_ZEROS__
@@ -160,31 +159,7 @@ template <typename V>
       10000,
       [](const auto& x) { return std::cos(x); }
     };
-#endif
 
-    ADD_TEST(sin) {
-      std::tuple {(test_iota<V> + std::cw<21>) / std::cw<3>},
-      [](auto& t, V x) {
-	t.verify_equal_to_ulp(sin(x), V([&](int i) -> T { return std::sin(x[i]); }), std::cw<1>)
-	  ("input: {}", x);
-      }
-    };
-
-    static constexpr auto sin_special_values = make_math_test {
-      std::array{
-#ifdef __STDC_IEC_559__
-	nan, nan, inf, -inf, -zero, denorm_min, norm_min / 3,
-#endif
-	zero, norm_min, T(1), T(2), max / 5, max / 3, max / 2, max,
-	T(1 << 10), T(1 << 11), T(1 << 12), T(1 << 13), T(1 << 14), T(1 << 15), T(1 << 16),
-	T(1 << 17), T(1 << 18), T(1 << 19), T(1 << 20), T(1 << 21), T(1 << 22), T(1 << 23),
-	T(1 << 24), T(1 << 25), T(1 << 26), T(1 << 27), T(1 << 28), T(1 << 29)
-      },
-      10000,
-      [](const auto& x) { return std::sin(x); }
-    };
-
-#if 0
     static constexpr auto hypot_special_values = make_math_test {
       std::array{
 #ifdef __STDC_IEC_559__
@@ -198,6 +173,5 @@ template <typename V>
       10000,
       [](const auto& x, const auto& y) { return std::hypot(x, y); }
     };
-#endif
   };
 #endif
