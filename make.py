@@ -422,12 +422,15 @@ class Build:
         out: str,
         rule: str,
         inputs: Sequence[str] = (),
+        deps: Sequence[str] = (),
         order_only: Sequence[str] = (),
         variables: dict[str, str] | None = None,
     ) -> str:
         edge = f"build {ninja_escape(out)}: {rule}"
         if inputs:
             edge += " " + " ".join(ninja_escape(i) for i in inputs)
+        if deps:
+            edge += " | " + " ".join(ninja_escape(i) for i in deps)
         if order_only:
             edge += " || " + " ".join(ninja_escape(o) for o in order_only)
         if edge in self._emitted:
@@ -452,7 +455,7 @@ def emit_lib_edges(build: Build, srcdir: Path) -> None:
             flags = f"{archflags} {extra_flags}".strip()
             edge_flags[suffix] = f"-U_GLIBCXX_ASSERTIONS {flags} -I $srcdir/include"
             hpp[suffix] = f"{libarch}/libsupport{suffix}.hpp"
-            build.add(hpp[suffix], "libsupport_hpp", [], ["print_compiler_info"])
+            build.add(hpp[suffix], "libsupport_hpp", order_only=["print_compiler_info"])
             build.add(hpp[suffix] + ".gch", "compile_pch", [hpp[suffix]],
                       variables={"flags": edge_flags[suffix]})
         for src in lib_srcs:
@@ -515,7 +518,7 @@ def emit_constexpr_edges(build: Build, archs: Sequence[str]) -> list[str]:
                 variables={"flags": f"-march={arch} -include {hpp}"},
             ))
     s_targets.append(build.add(
-        "generic-traits.s", "compile_s", ["$srcdir/generic-traits_tests.cpp"], [],
+        "generic-traits.s", "compile_s", ["$srcdir/generic-traits_tests.cpp"],
         variables={"flags": ""},
     ))
     return s_targets
@@ -909,7 +912,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"cxxflags = {cxxflags}",
     ])
     ccjson = build.add("compile_commands.json", "write_compile_commands",
-                       [str(srcdir / "make.build"), __file__], [], {
+                       [str(srcdir / "make.build"), __file__], variables={
                            "archs": " ".join(DEFAULT_ARCHS),
                            "flags": f"$cxxflags_clang{gcc_toolchain_flag}"
                            })
@@ -937,7 +940,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif a == "tidy":
             targets += [build.add("tidy", "invoke_tidy",
                                   [str(srcdir / "constexpr_tests.cpp")],
-                                  [ccjson] + [arch + ".hpp" for arch in DEFAULT_ARCHS])]
+                                  order_only = [ccjson] + [arch + ".hpp" for arch in DEFAULT_ARCHS])]
         else:
             targets += handle_literal(a, srcdir, build)
 
