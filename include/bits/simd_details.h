@@ -545,23 +545,6 @@ namespace simd
     concept __scalar_abi_tag
       = same_as<_Tp, _Abi_t<_Tp::_S_size, _Tp::_S_size, _Tp::_S_variant>> && __abi_tag<_Tp>;
 
-  // Determine if math functions must *raise* floating-point exceptions.
-  // math_errhandling may expand to an extern symbol, in which case we must assume fp exceptions
-  // need to be considered. A conforming C library must define math_errhandling, but in case it
-  // isn't defined we simply use the fallback.
-#ifdef math_errhandling
-  template <int = 0>
-    requires requires { typename bool_constant<0 != (math_errhandling & MATH_ERREXCEPT)>; }
-    consteval bool
-    __handle_fpexcept_impl(int)
-    { return 0 != (math_errhandling & MATH_ERREXCEPT); }
-#endif
-
-  // Fallback if math_errhandling doesn't work: implement correct exception behavior.
-  consteval bool
-  __handle_fpexcept_impl(float)
-  { return true; }
-
   /** @internal
    * This type can be used as a template parameter for avoiding ODR violations, where code needs to
    * differ depending on optimization flags (mostly fp-math related).
@@ -579,15 +562,21 @@ namespace simd
     _M_test(int __bit) const
     { return ((_M_build_flags >> __bit) & 1) == 1; }
 
-    // true iff floating-point operations can signal an exception (allow non-default handler)
+    /** @internal
+     * FP operations and math functions can set fp exception flags and/or trap (SIGFPE). There are
+     * two flags that let us know the state of what's supported:
+     * 1. (math_errhandling & MATH_ERREXCEPT): If this is non-zero then the C library's operations
+     *    (math.h) signal domain, pole, or range errors via 60559 exceptions. This is purely a
+     *    statement about the quality / behavior of the C library. Consequently, it has no bearing
+     *    on [simd].
+     * 2. -fno-trapping-math / __NO_TRAPPING_MATH__: If this is set, the compiler assumes that
+     *    floating-point operations cannot generate user-visible traps. We assume the same here:
+     *    If _M_no_trapping_math() is true, we can use fp operations without considering whether
+     *    they raise (spurious) fp exceptions.
+     */
     consteval bool
-    _M_fp_may_signal() const
+    _M_no_trapping_math() const
     { return _M_test(0); }
-
-    // true iff floating-point operations can raise an exception flag
-    consteval bool
-    _M_fp_may_raise() const
-    { return _M_test(12); }
 
     consteval bool
     _M_fast_math() const
@@ -631,26 +620,25 @@ namespace simd
 
     __UINT64_TYPE__ _M_build_flags
       = 0
-#if !__NO_TRAPPING_MATH__
+#if __NO_TRAPPING_MATH__ || __FAST_MATH__
 	  + (1 << 0)
 #endif
-	  + (__handle_fpexcept_impl(0) << 12)
 #if __FAST_MATH__
 	  + (1 << 1)
 #endif
-#if __FINITE_MATH_ONLY__
+#if __FINITE_MATH_ONLY__ || __FAST_MATH__
 	  + (1 << 2)
 #endif
-#if __NO_SIGNED_ZEROS__
+#if __NO_SIGNED_ZEROS__ || __FAST_MATH__
 	  + (1 << 3)
 #endif
-#if __RECIPROCAL_MATH__
+#if __RECIPROCAL_MATH__ || __FAST_MATH__
 	  + (1 << 4)
 #endif
-#if __NO_MATH_ERRNO__
+#if __NO_MATH_ERRNO__ || __FAST_MATH__
 	  + (1 << 5)
 #endif
-#if __ASSOCIATIVE_MATH__
+#if __ASSOCIATIVE_MATH__ || __FAST_MATH__
 	  + (1 << 6)
 #endif
 	// bits 7, 8, and 9 reserved for __FLT_EVAL_METHOD__

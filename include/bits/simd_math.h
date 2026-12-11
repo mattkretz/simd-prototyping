@@ -237,19 +237,19 @@ namespace simd
                                                                                                    \
 												   \
   template <_ArchTraits, typename _Vp>                                                             \
-    attr extern _Vp                                                                                \
+    attr _Vp                                                                                       \
     __fast_##fn(_Vp);                                                                              \
 												   \
   template <_ArchTraits, typename _V0, typename _V1>                                               \
-    attr extern _GLIBCXX_SIMD_MATH_RET_TYPE(_V0, _V1)                                              \
+    attr _GLIBCXX_SIMD_MATH_RET_TYPE(_V0, _V1)                                                     \
     __fast_2x_##fn(_V0, _V1);                                                                      \
 												   \
   template <_TargetTraits, typename _Vp>                                                           \
-    attr extern _Vp                                                                                \
+    attr _Vp                                                                                       \
     __##fn(_Vp);                                                                                   \
 												   \
   template <_TargetTraits, typename _V0, typename _V1>                                             \
-    attr extern _GLIBCXX_SIMD_MATH_RET_TYPE(_V0, _V1)                                              \
+    attr _GLIBCXX_SIMD_MATH_RET_TYPE(_V0, _V1)                                                     \
     __2x_##fn(_V0, _V1);                                                                           \
 												   \
   template<_TargetTraits _Traits = {}, __math_floating_point _Vp>                                  \
@@ -319,12 +319,12 @@ namespace simd
 												   \
   template <_ArchTraits, typename _TV>                                                             \
     [[__gnu__::__const__]]                                                                         \
-    extern _TV                                                                                     \
+    _TV                                                                                            \
     __fast_##fn(_TV, _TV) noexcept;                                                                \
 												   \
   template <_ArchTraits, typename _V0, typename _V1>                                               \
     [[__gnu__::__const__]]                                                                         \
-    extern _GLIBCXX_SIMD_MATH_RET_TYPE(_V0, _V1)                                                   \
+    _GLIBCXX_SIMD_MATH_RET_TYPE(_V0, _V1)                                                          \
     __fast_2x_##fn(_V0, _V0, _V1, _V1) noexcept;                                                   \
 												   \
   template <_TargetTraits, typename _TV>                                                           \
@@ -546,20 +546,52 @@ namespace simd
 
   _GLIBCXX_SIMD_MATH_2ARG_OVERLOADS(constexpr __deduced_vec_t<_Vp>, fmod)
 
-  template <_TargetTraits _Traits, __vec_builtin _TV>
-    _TV
-    __trunc(_TV __x)
-    { // needs PR127055
-      using _Tp = __vec_value_type<_TV>;
-      constexpr auto [...__is] = _IotaArray<__width_of<_TV>>;
-      return _TV{_Tp(__builtin_trunc(__x[__is]))...};
-    }
+  template <_TargetTraits, typename _Vp>
+    [[__gnu__::__const__]] _Vp
+    __trunc(_Vp);
 
-  template <_TargetTraits _Traits = {}, __math_floating_point _Vp>
-    [[__gnu__::__always_inline__]]
+  template <_TargetTraits, typename _V0, typename _V1>
+    [[__gnu__::__const__]] _GLIBCXX_SIMD_MATH_RET_TYPE(_V0, _V1)
+    __2x_trunc(_V0, _V1);
+
+  template<_TargetTraits _Traits = {}, __math_floating_point _Vp>
+    [[__gnu__::__always_inline__, __gnu__::__const__]]
     constexpr __deduced_vec_t<_Vp>
     trunc(const _Vp& __x)
-    { _GLIBCXX_SIMD_MATH_1ARG_IMPL(trunc); }
+    {
+      if constexpr (!is_same_v<_Vp, __deduced_vec_t<_Vp>>)
+	return trunc<_Traits, __deduced_vec_t<_Vp>>(__x);
+      else if (__is_const_known(__x))
+	return _Vp([&] [[__gnu__::__always_inline__]] (int __i) {
+		 return std::trunc(__x[__i]);
+	       });
+      else if constexpr (_Vp::size() == 1)
+	return std::trunc(__x[0]);
+      else if constexpr (_Traits.template _M_eval_as_f32<typename _Vp::value_type>())
+	return _Vp(trunc<_Traits, rebind_t<float, _Vp>>(__x));
+#if _GLIBCXX_X86
+      // With x86 we either need roundps (SSE4.1) or that we can assume no operation traps,
+      // otherwise:
+      else if constexpr (__can_dispatch_2x<_Vp>()
+			   && !_Traits._M_have_sse4_1() && !_Traits._M_no_trapping_math())
+	{
+	  _GLIBCXX_SIMD_MATH_2X_CALL(__2x_trunc<_Traits._M_math_abi()>, __x);
+	  return _Vp::_S_init(__lo, __hi);
+	}
+      else if constexpr (_Vp::abi_type::_S_nreg == 1
+			   && !_Traits._M_have_sse4_1() && !_Traits._M_no_trapping_math())
+	return _Vp::_S_init(__trunc<_Traits._M_math_abi()>(__x._M_concat_data(true)));
+#endif
+      else if constexpr (_Vp::abi_type::_S_nreg == 1)
+	{
+	  using _Tp = typename _Vp::value_type;
+	  constexpr auto [...__is] = _IotaArray<_Vp::size()>;
+	  using _TV = decltype(__x._M_concat_data(true));
+	  return _TV{_Tp(__builtin_trunc(__x[__is]))...};
+	}
+      else
+	return _Vp::_S_init(trunc<_Traits>(__x._M_get_low()), trunc(__x._M_get_high()));
+    }
 
   template <_TargetTraits _Traits = {}, __math_floating_point _Vp>
     [[__gnu__::__always_inline__]]
@@ -834,20 +866,20 @@ namespace simd
 
   template <_ArchTraits, typename _TV>
     [[__gnu__::__const__]]
-    extern _TV
+    _TV
     __fast_hypot(_TV, _TV, _TV) noexcept;
 
   template <_ArchTraits, typename _V0, typename _V1>
     [[__gnu__::__const__]]
-    extern _GLIBCXX_SIMD_MATH_RET_TYPE(_V0, _V1)
+    _GLIBCXX_SIMD_MATH_RET_TYPE(_V0, _V1)
     __fast_2x_hypot(_V0, _V0, _V0, _V1, _V1, _V1) noexcept;
 
   template <_TargetTraits, typename _TV>
-    extern _TV
+    _TV
     __hypot(_TV, _TV, _TV) noexcept;
 
   template <_TargetTraits, typename _V0, typename _V1>
-    extern _GLIBCXX_SIMD_MATH_RET_TYPE(_V0, _V1)
+    _GLIBCXX_SIMD_MATH_RET_TYPE(_V0, _V1)
     __2x_hypot(_V0, _V0, _V0, _V1, _V1, _V1) noexcept;
 
   template<_TargetTraits _Traits = {}, typename _Vp>

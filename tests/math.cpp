@@ -14,6 +14,19 @@ MAKE_FUNC_WRAPPER(nearbyint);
 MAKE_FUNC_WRAPPER(rint);
 MAKE_FUNC_WRAPPER(nextafter);
 
+template <typename V>
+  constexpr bool has_scalar_element = true;
+
+template <typename T, int N, std::underlying_type_t<simd::_AbiVariant> Var>
+  requires (N > 1)
+  constexpr bool has_scalar_element<simd::basic_vec<T, simd::_Abi<N, 1, Var>>> = false;
+
+template <typename T, int N, int M, std::underlying_type_t<simd::_AbiVariant> Var>
+  requires (M >= 2)
+  constexpr bool has_scalar_element<simd::basic_vec<T, simd::_Abi<N, M, Var>>>
+    = has_scalar_element<simd::resize_t<N - std::bit_ceil(unsigned(N)) / 2,
+					simd::basic_vec<T, simd::_Abi<N, M, Var>>>>;
+
 #if VIR_PATCH_MATH
 template <typename V>
   struct Tests
@@ -89,6 +102,45 @@ template <typename V>
 	t.verify_equal_fun(x, V(max), nextafterObj);
 	t.verify_equal_fun(x, V(min), nextafterObj);
       }
+    };
+
+    static constexpr auto trunc_special_value = make_math_test {
+      std::array {T(+0.),
+#if !__NO_SIGNED_ZEROS__
+		  T(-0.),
+#endif
+		  T(0.45), T(0.5), T(0.55),
+		  T(-0.45), T(-0.5), T(-0.55),
+		  T(1.45), T(1.5), T(1.55),
+		  T(-1.45), T(-1.5), T(-1.55),
+		  T(2), T(2.5), T(-2.5),
+		  T(3), T(-3), T(9), T(-9),
+		  before_one, -before_one, after_one, -after_one,
+		  2 * before_one, -2 * before_one, 2 * after_one, -2 * after_one,
+		  integer, integer + 1, integer + 2, integer + 3,
+		  -integer, -integer - 1, -integer - 2, -integer - 3,
+		  2 * integer, integer / 2,
+#if !__FINITE_MATH_ONLY__
+		  inf, -inf, nan,
+#endif
+#if !_GLIBCXX_FAST_MATH
+		  denorm_min, norm_min / 3,
+#endif
+		  norm_min, max,
+		  T(0x1.fffffffffffffp52), T(-0x1.fffffffffffffp52),
+		  T(0x1.ffffffffffffep52), T(-0x1.ffffffffffffep52),
+		  T(0x1.ffffffffffffdp52), T(-0x1.ffffffffffffdp52),
+		  T(0x1.fffffep21), T(-0x1.fffffep21),
+		  T(0x1.fffffcp21), T(-0x1.fffffcp21),
+		  T(0x1.fffffep22), T(-0x1.fffffep22),
+		  T(0x1.fffffcp22), T(-0x1.fffffcp22),
+		  T(0x1.fffffep23), T(-0x1.fffffep23),
+		  T(0x1.fffffcp23), T(-0x1.fffffcp23),
+		  T(0x1.8p23), T(-0x1.8p23)},
+      10000,
+      [](const auto& x) { return std::trunc(x); },
+      has_scalar_element<V> ? default_fec_adjust : require_no_fpexcept,
+      0 // ULP
     };
 
     static constexpr auto round_special_value = make_math_test {

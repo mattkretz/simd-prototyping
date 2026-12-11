@@ -1865,7 +1865,7 @@ namespace simd
 		    __x._M_data[__i] /= __y._M_data[__i];
 		  return __x;
 		}
-	      else if constexpr (_Traits._M_fp_may_signal() || _Traits._M_fp_may_raise())
+	      else if constexpr (!_Traits._M_no_trapping_math())
 		{ // Division by 0 (in padding elements) is not UB but we can't have spurious fp
 		  // exceptions
 		  __y1 = __select_impl(mask_type::_S_init(mask_type::_S_implicit_mask),
