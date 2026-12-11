@@ -30,7 +30,7 @@ rule libsupport_hpp
   description = Generate $out
 
 rule compile_lib
-  command = $srcdir/compile.sh $njobs $cxx $cxxflags $flags -include $hpp -MD -MF $out.d -c $in -o $out
+  command = $srcdir/compile.sh $cxx $cxxflags $flags -include $hpp -MD -MF $out.d -c $in -o $out
   description = $label_build $out
   deps = gcc
   depfile = $out.d
@@ -54,7 +54,7 @@ rule cp
   description = Copy $out
 
 rule compile_pch
-  command = $srcdir/compile.sh $njobs $cxx $cxxflags $flags -MD -MF $out.d -c $in -o $out
+  command = $srcdir/compile.sh $cxx $cxxflags $flags -MD -MF $out.d -c $in -o $out
   description = $label_pch $in
   deps = gcc
   depfile = $out.d
@@ -62,7 +62,7 @@ rule compile_pch
 # --- tests (.o / .exe / check) ---
 
 rule compile
-  command = $srcdir/compile.sh $njobs $cxx -march=$arch -DUNITTEST_TYPE="$type" -DUNITTEST_WIDTH=$width $cxxflags $fastmath -include $hpp -MD -MF $out.d -c $in -o $out
+  command = $srcdir/compile.sh $cxx -march=$arch -DUNITTEST_TYPE="$type" -DUNITTEST_WIDTH=$width $cxxflags $fastmath -include $hpp -MD -MF $out.d -c $in -o $out
   description = $label_build $out
   deps = gcc
   depfile = $out.d
@@ -78,7 +78,7 @@ rule run
 # --- constexpr / math-traits / generic-traits .s ---
 
 rule compile_s
-  command = $srcdir/compile.sh $njobs $cxx $cxxflags $flags -MD -MF $out.d -S -o $out $in
+  command = $srcdir/compile.sh $cxx $cxxflags $flags -MD -MF $out.d -S -o $out $in
   description = $label_build $out
   deps = gcc
   depfile = $out.d
@@ -86,7 +86,7 @@ rule compile_s
 # --- codegen .s + instruction check ---
 
 rule compile_codegen_s
-  command = $srcdir/compile.sh $njobs $cxx $cxxflags -masm=intel -march=skylake -fcf-protection=none -MD -MF $out.d -S -o $out $in && grep -v '^\s*\.' $out | c++filt > $out.tmp && mv $out.tmp $out
+  command = $srcdir/compile.sh $cxx $cxxflags -masm=intel -march=skylake -fcf-protection=none -MD -MF $out.d -S -o $out $in && grep -v '^\s*\.' $out | c++filt > $out.tmp && mv $out.tmp $out
   description = $label_build $out
   deps = gcc
   depfile = $out.d

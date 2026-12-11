@@ -793,20 +793,6 @@ def resolve_var(name: str, argv: Sequence[str]) -> tuple[str | None, list[str]]:
     return value, rest
 
 
-def determine_n_jobs(cxx: str, ninja_opts: Sequence[str]) -> int:
-    if Path(cxx).resolve().name == "icecc":
-        return 0 # disable wait_for_memory.sh: can't work when distributing compile jobs
-    for i, o in enumerate(ninja_opts):
-        if o in ("-j", "--jobs") and i + 1 < len(ninja_opts):
-            try:
-                v = int(ninja_opts[i + 1])
-            except ValueError: # '-j max' means os.cpu_count()
-                continue
-            if v >= 1: # '-j 0' means os.cpu_count()
-                return v
-    return os.cpu_count() or 1
-
-
 def check_filter_targets(testinfos: Sequence[TestInfo]) -> list[str]:
     supported = sorted({ty for t in testinfos for ty in t.types})
     out: set[str] = set()
@@ -901,7 +887,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"linkcxx = {ninja_escape(linkcxx)}",
         f"cxx_version = {ninja_escape(version)}",
         f"gcc_toolchain = {ninja_escape(gcc_toolchain)}",
-        f"njobs = {determine_n_jobs(cxx, ninja_opts)}",
         f"sim = {var_escape(sim or '')}",
         f"label_build = {var_escape(labels.build)}",
         f"label_pch = {var_escape(labels.pch)}",

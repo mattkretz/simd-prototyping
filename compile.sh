@@ -3,15 +3,12 @@
 # Copyright © 2025–2026 GSI Helmholtzzentrum fuer Schwerionenforschung GmbH
 #                       Matthias Kretz <m.kretz@gsi.de>
 #
-# Usage: ./compile.sh <#jobs> <compiler> <compiler-args...>
+# Usage: ./compile.sh <compiler> <compiler-args...>
 
 set -u
 
-jobs=$1
-compiler="$2"
-shift 2
-
-(( $jobs > 0 )) && "${0%/*}/wait_for_memory.sh" $jobs
+compiler="$1"
+shift 1
 
 diag_transform=$(cat <<'EOF'
 sed -e 's/std::simd::_ArchFlags{[^{}]*}/_ArchFlags/g' \
